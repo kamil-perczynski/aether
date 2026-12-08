@@ -12,7 +12,8 @@
     <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
     <script src="https://unpkg.com/mustache@4.2.0/mustache.min.js" integrity="sha384-WASZCYHGuIg0bwkJEH65mhmbKS1x4/VKI2bzElPKmL5B3e0UaH45nIdqOm+BUuRA" crossorigin="anonymous"></script>
     <script src="/ui/app.js"></script>
-    <script src="/ui/playground.js" defer></script>
+    <script src="/ui/playground.js"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.14.9/dist/cdn.min.js" integrity="sha384-9Ax3MmS9AClxJyd5/zafcXXjxmwFhZCdsT6HJoJjarvCaAkJlk5QDzjLJm+Wdx5F" crossorigin="anonymous"></script>
 </head>
 <body>
 <div class="sidebar-placeholder" hx-get="/ui/nav.html" hx-trigger="load" hx-swap="outerHTML"></div>
@@ -25,143 +26,166 @@
         </div>
     </div>
 
-    <div class="playground">
-        <form id="pg-form" class="card pg-context" novalidate>
+    <div class="playground" x-data="playground" x-cloak>
+        <form class="card pg-context" novalidate @submit.prevent="evaluate()" @keydown.meta.enter.prevent="evaluate()" @keydown.ctrl.enter.prevent="evaluate()">
             <div class="card-header">
                 <h2 class="card-title">Context</h2>
                 <span class="spacer"></span>
                 <div class="segmented" role="tablist">
-                    <button type="button" role="tab" data-mode="form" aria-selected="true">Form</button>
-                    <button type="button" role="tab" data-mode="json" aria-selected="false">JSON</button>
+                    <button type="button" role="tab" :aria-selected="mode === 'form'" @click="setMode('form')">Form</button>
+                    <button type="button" role="tab" :aria-selected="mode === 'json'" @click="setMode('json')">JSON</button>
                 </div>
             </div>
 
-            <div class="card-body" data-panel="form">
+            <div class="card-body" x-show="mode === 'form'">
                 <div class="field">
                     <span class="label">Environments</span>
-                    <div class="pg-environments" id="pg-environments"><span class="faint small">Loading…</span></div>
+                    <div class="pg-environments">
+                        <template x-for="name in allEnvironments" :key="name">
+                            <label class="check"><input type="checkbox" :value="name" x-model="selected"> <span class="mono" x-text="name"></span></label>
+                        </template>
+                    </div>
                 </div>
-                <div class="field" id="pg-feature-filter" hidden>
+                <div class="field" x-show="feature">
                     <span class="label">Toggle</span>
-                    <div class="row"><span class="value mono" id="pg-feature-name"></span>
-                        <button type="button" class="link small" data-action="all-features">Evaluate all toggles</button></div>
+                    <div class="row"><span class="value mono" x-text="feature"></span>
+                        <button type="button" class="link small" @click="feature = null">Evaluate all toggles</button></div>
                 </div>
-                <label class="field"><span class="label">userId</span><input class="input mono" name="userId" autocomplete="off"></label>
-                <label class="field"><span class="label">sessionId</span><input class="input mono" name="sessionId" autocomplete="off"></label>
-                <label class="field"><span class="label">remoteAddress</span><input class="input mono" name="remoteAddress" autocomplete="off" placeholder="10.0.0.1"></label>
-                <label class="field"><span class="label">appName</span><input class="input mono" name="appName" autocomplete="off"></label>
+                <label class="field"><span class="label">userId</span><input class="input mono" autocomplete="off" x-model="fields.userId"></label>
+                <label class="field"><span class="label">sessionId</span><input class="input mono" autocomplete="off" x-model="fields.sessionId"></label>
+                <label class="field"><span class="label">remoteAddress</span><input class="input mono" autocomplete="off" placeholder="10.0.0.1" x-model="fields.remoteAddress"></label>
+                <label class="field"><span class="label">appName</span><input class="input mono" autocomplete="off" x-model="fields.appName"></label>
                 <label class="field"><span class="label">currentTime <span class="info" tabindex="0" data-tip="Used by date constraints. Empty means now.">?</span></span>
-                    <input class="input" type="datetime-local" name="currentTime"></label>
+                    <input class="input" type="datetime-local" x-model="fields.currentTime"></label>
                 <div class="field">
                     <div class="block-head">
                         <span class="label">Properties</span>
                         <span class="info" tabindex="0" data-tip="Custom context fields, e.g. country, plan or appVersion.">?</span>
                         <span class="spacer"></span>
-                        <button type="button" class="btn btn-sm" data-action="add-property">Add</button>
+                        <button type="button" class="btn btn-sm" @click="properties.push({ key: '', value: '' })">Add</button>
                     </div>
-                    <div class="pg-properties" id="pg-properties"></div>
+                    <div class="pg-properties">
+                        <template x-for="(property, index) in properties" :key="index">
+                            <div class="editor-row pg-property">
+                                <input class="input mono" placeholder="name" aria-label="Property name" x-model="property.key">
+                                <input class="input mono" placeholder="value" aria-label="Property value" x-model="property.value">
+                                <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="properties.splice(index, 1)" aria-label="Remove property" title="Remove"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+                            </div>
+                        </template>
+                    </div>
                 </div>
             </div>
 
-            <div class="card-body" data-panel="json" hidden>
+            <div class="card-body" x-show="mode === 'json'">
                 <label class="field">
                     <span class="label">Request <span class="info" tabindex="0" data-tip="Body of POST /api/admin/playground. Empty environments or features means all.">?</span></span>
-                    <textarea class="input textarea mono pg-json" id="pg-json" rows="18" spellcheck="false"></textarea>
+                    <textarea class="input textarea mono pg-json" rows="18" spellcheck="false" x-model="json"></textarea>
                 </label>
             </div>
 
             <div class="card-footer">
-                <div id="pg-error" class="pg-error"></div>
-                <span class="faint small" id="pg-shortcut">⌘↵</span>
+                <div class="pg-error" x-show="error" x-text="error"></div>
                 <span class="spacer"></span>
-                <button type="button" class="btn" data-action="reset">Reset</button>
-                <button type="submit" class="btn btn-primary">Evaluate</button>
+                <button type="button" class="btn" @click="reset()">Reset</button>
+                <button type="submit" class="btn btn-primary" :disabled="loading"><span class="spinner" x-show="loading"></span>Evaluate <kbd class="kbd-button" x-text="shortcut"></kbd></button>
             </div>
         </form>
 
         <section class="card pg-results">
             <div class="card-header">
                 <h2 class="card-title">Results</h2>
-                <span class="muted small" id="pg-summary"></span>
+                <span class="muted small" x-text="summary()"></span>
                 <span class="spacer"></span>
                 <div class="segmented" role="tablist">
-                    <button type="button" role="tab" data-view="table" aria-selected="true">Table</button>
-                    <button type="button" role="tab" data-view="raw" aria-selected="false">Raw</button>
+                    <button type="button" role="tab" :aria-selected="view === 'table'" @click="view = 'table'">Table</button>
+                    <button type="button" role="tab" :aria-selected="view === 'raw'" @click="view = 'raw'">Raw</button>
                 </div>
             </div>
-            <div class="pg-toolbar" data-view-panel="table">
-                <input class="input search" id="pg-search" placeholder="Filter toggles" autocomplete="off">
-                <label class="check"><input type="checkbox" id="pg-only-on"> Only on</label>
+
+            <div x-show="view === 'table'">
+                <div class="pg-toolbar">
+                    <input class="input search" placeholder="Filter toggles" autocomplete="off" x-model="search">
+                    <label class="check"><input type="checkbox" x-model="onlyOn"> Only on</label>
+                </div>
+                <div class="empty" x-show="!lastRequest"><p class="muted">Set a context and press Evaluate.</p></div>
+                <div class="empty" x-show="lastRequest &amp;&amp; !rows.length"><p class="muted">No toggles.</p></div>
+                <div class="pg-grid" x-show="rows.length" :style="'--pg-columns: ' + columns().length">
+                    <div class="pg-head">
+                        <span>Toggle</span>
+                        <template x-for="name in columns()" :key="name"><span class="mono" x-text="name"></span></template>
+                    </div>
+                    <template x-for="row in visibleRows()" :key="row.name">
+                        <details class="pg-row" :open="rows.length === 1">
+                            <summary class="pg-summary">
+                                <span class="pg-name"><svg class="icon pg-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg><span class="mono" x-text="row.name"></span></span>
+                                <template x-for="env in row.environments" :key="env.environment">
+                                    <span class="pg-cell">
+                                        <span class="badge" :class="{ 'badge-success': env.enabled }" x-text="env.enabled ? 'On' : 'Off'"></span>
+                                        <span class="value mono" title="Variant" x-show="env.variant.enabled" x-text="env.variant.name"></span>
+                                    </span>
+                                </template>
+                            </summary>
+                            <div class="pg-details">
+                                <template x-for="env in row.environments" :key="env.environment">
+                                    <div class="pg-env">
+                                        <div class="block-head">
+                                            <span class="mono strong" x-text="env.environment"></span>
+                                            <span class="badge" :class="{ 'badge-success': env.enabled }" x-text="env.reasonText"></span>
+                                            <a class="link small" :href="'/feature.html?name=' + encodeURIComponent(row.name)">Open toggle</a>
+                                        </div>
+                                        <p x-show="env.variant.enabled">Variant <span class="value mono" x-text="env.variant.name"></span>
+                                            <span class="muted small" x-text="env.variantSourceText"></span>
+                                            <span class="pg-payload mono" x-show="env.variant.payload" x-text="env.variant.payload ? env.variant.payload.type + ': ' + env.variant.payload.value : ''"></span></p>
+                                        <ol class="pg-strategies" x-show="env.strategies.length">
+                                            <template x-for="strategy in env.strategies" :key="strategy.id">
+                                                <li class="pg-strategy" :class="{ 'is-match': strategy.enabled, 'is-disabled': strategy.disabled }">
+                                                    <div class="pg-strategy-head">
+                                                        <span class="pg-mark" :class="{ ok: strategy.enabled }" x-text="strategy.enabled ? '✓' : '✗'"></span>
+                                                        <span class="strong" x-text="strategy.label"></span>
+                                                        <span class="muted" x-show="strategy.title" x-text="strategy.title"></span>
+                                                        <span class="badge badge-warning" x-show="strategy.disabled">Inactive</span>
+                                                        <span class="badge badge-info" x-show="strategy.decisive">Decides</span>
+                                                    </div>
+                                                    <p class="pg-check" x-show="strategy.parametersText">
+                                                        <span class="pg-mark" :class="{ ok: strategy.parametersMatch }" x-text="strategy.parametersMatch ? '✓' : '✗'"></span>
+                                                        <span class="mono" x-text="strategy.parametersText"></span>
+                                                    </p>
+                                                    <template x-for="(constraint, index) in strategy.constraints" :key="index">
+                                                        <p class="pg-check">
+                                                            <span class="pg-mark" :class="{ ok: constraint.matches }" x-text="constraint.matches ? '✓' : '✗'"></span>
+                                                            <span><span class="mono" x-text="constraint.text"></span>
+                                                                <template x-if="constraint.contextValue"><span> <span class="muted">got</span> <span class="value mono" x-text="constraint.contextValue"></span></span></template>
+                                                                <template x-if="!constraint.contextValue"><span class="muted"> not in context</span></template></span>
+                                                        </p>
+                                                    </template>
+                                                </li>
+                                            </template>
+                                        </ol>
+                                    </div>
+                                </template>
+                            </div>
+                        </details>
+                    </template>
+                </div>
             </div>
-            <div id="pg-table" data-view-panel="table">
-                <div class="empty"><p class="muted">Set a context and press Evaluate.</p></div>
+
+            <div class="card-body" x-show="view === 'raw'">
+                <p class="muted" x-show="!lastRequest">Nothing evaluated yet.</p>
+                <template x-for="block in raw()" :key="block.title">
+                    <div class="stack-sm">
+                        <div class="block-head">
+                            <span class="label" x-text="block.title"></span>
+                            <span class="faint small mono" x-show="block.hint" x-text="block.hint"></span>
+                            <span class="spacer"></span>
+                            <button type="button" class="btn btn-sm" @click="copyText($el, block.text)">Copy</button>
+                        </div>
+                        <pre class="code pg-code" x-text="block.text"></pre>
+                    </div>
+                </template>
             </div>
-            <div id="pg-raw" class="card-body" data-view-panel="raw" hidden></div>
         </section>
     </div>
 </main>
 
-<script type="text/x-mustache" id="tpl-pg-results">
-    {{#data}}
-    {{^features.length}}<div class="empty"><p class="muted">No toggles.</p></div>{{/features.length}}
-    {{#features.length}}
-    <div class="pg-grid" style="--pg-columns: {{environments.length}}">
-        <div class="pg-head">
-            <span>Toggle</span>
-            {{#environments}}<span class="mono">{{.}}</span>{{/environments}}
-        </div>
-        {{#features}}
-        <details class="pg-row" data-search="{{name}}" data-on="{{anyOn}}">
-            <summary class="pg-summary">
-                <span class="pg-name"><svg class="icon pg-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg><span class="mono">{{name}}</span></span>
-                {{#environments}}
-                <span class="pg-cell">
-                    <span class="badge {{#enabled}}badge-success{{/enabled}}">{{#enabled}}On{{/enabled}}{{^enabled}}Off{{/enabled}}</span>
-                    {{#variant.enabled}}<span class="value mono" title="Variant">{{variant.name}}</span>{{/variant.enabled}}
-                </span>
-                {{/environments}}
-            </summary>
-            <div class="pg-details">
-                {{#environments}}
-                <div class="pg-env">
-                    <div class="block-head">
-                        <span class="mono strong">{{environment}}</span>
-                        <span class="badge {{#enabled}}badge-success{{/enabled}}">{{reasonText}}</span>
-                        <a class="link small" href="/feature.html?name={{feature}}">Open toggle</a>
-                    </div>
-                    {{#variant.enabled}}
-                    <p>Variant <span class="value mono">{{variant.name}}</span> <span class="muted small">{{variantSourceText}}</span>
-                        {{#variant.payload}}<span class="pg-payload mono" title="{{type}}">{{type}}: {{value}}</span>{{/variant.payload}}</p>
-                    {{/variant.enabled}}
-                    {{#strategies.length}}
-                    <ol class="pg-strategies">
-                        {{#strategies}}
-                        <li class="pg-strategy {{#enabled}}is-match{{/enabled}} {{#disabled}}is-disabled{{/disabled}}">
-                            <div class="pg-strategy-head">
-                                <span class="pg-mark {{#enabled}}ok{{/enabled}}">{{#enabled}}✓{{/enabled}}{{^enabled}}✗{{/enabled}}</span>
-                                <span class="strong">{{label}}</span>
-                                {{#title}}<span class="muted">{{title}}</span>{{/title}}
-                                {{#disabled}}<span class="badge badge-warning">Inactive</span>{{/disabled}}
-                                {{#decisive}}<span class="badge badge-info">Decides</span>{{/decisive}}
-                            </div>
-                            {{#parametersText}}
-                            <p class="pg-check"><span class="pg-mark {{#parametersMatch}}ok{{/parametersMatch}}">{{#parametersMatch}}✓{{/parametersMatch}}{{^parametersMatch}}✗{{/parametersMatch}}</span><span><span class="mono">{{parametersText}}</span></span></p>
-                            {{/parametersText}}
-                            {{#constraints}}
-                            <p class="pg-check"><span class="pg-mark {{#matches}}ok{{/matches}}">{{#matches}}✓{{/matches}}{{^matches}}✗{{/matches}}</span><span><span class="mono">{{text}}</span>{{#contextValue}} <span class="muted">got</span> <span class="value mono">{{contextValue}}</span>{{/contextValue}}{{^contextValue}} <span class="muted">not in context</span>{{/contextValue}}</span></p>
-                            {{/constraints}}
-                        </li>
-                        {{/strategies}}
-                    </ol>
-                    {{/strategies.length}}
-                </div>
-                {{/environments}}
-            </div>
-        </details>
-        {{/features}}
-    </div>
-    {{/features.length}}
-    {{/data}}
-</script>
 </body>
 </html>

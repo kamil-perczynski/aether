@@ -13,6 +13,7 @@
     <script src="https://unpkg.com/mustache@4.2.0/mustache.min.js" integrity="sha384-WASZCYHGuIg0bwkJEH65mhmbKS1x4/VKI2bzElPKmL5B3e0UaH45nIdqOm+BUuRA" crossorigin="anonymous"></script>
     <script src="/ui/app.js"></script>
     <script src="/ui/feature.js"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.14.9/dist/cdn.min.js" integrity="sha384-9Ax3MmS9AClxJyd5/zafcXXjxmwFhZCdsT6HJoJjarvCaAkJlk5QDzjLJm+Wdx5F" crossorigin="anonymous"></script>
 </head>
 <body>
 <div class="sidebar-placeholder" hx-get="/ui/nav.html" hx-trigger="load" hx-swap="outerHTML"></div>
@@ -35,6 +36,200 @@
 <script>
     document.getElementById("feature").setAttribute("hx-get", "/api/admin/features/" + encodeURIComponent(queryParam("name") || ""));
 </script>
+
+<datalist id="context-fields">
+    <option value="userId"><option value="sessionId"><option value="remoteAddress"><option value="appName"><option value="environment"><option value="currentTime">
+</datalist>
+<datalist id="stickiness-fields">
+    <option value="default"><option value="userId"><option value="sessionId"><option value="random">
+</datalist>
+
+<dialog class="dialog dialog-wide" x-data="strategyEditor" @strategy-editor.window="open($event.detail)">
+    <form @submit.prevent="save()" novalidate>
+        <div class="card-header">
+            <h2 class="card-title"><span x-text="strategyId ? 'Edit strategy' : 'Add strategy'"></span> <span class="faint">in</span> <span class="mono" x-text="env"></span></h2>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="$root.close()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="card-body editor-body">
+            <div class="type-picker">
+                <template x-for="type in types" :key="type.name">
+                    <label class="type-option" :title="type.description">
+                        <input type="radio" name="strategy" :value="type.name" x-model="name" @change="list = ''"><span x-text="type.label"></span>
+                    </label>
+                </template>
+            </div>
+
+            <template x-if="name === 'flexibleRollout'">
+                <div class="stack-sm">
+                    <div class="field">
+                        <span class="label">Rollout</span>
+                        <div class="rollout-input">
+                            <input type="range" min="0" max="100" step="1" x-model.number="rollout">
+                            <output class="rollout-value mono" x-text="rollout + '%'"></output>
+                        </div>
+                    </div>
+                    <div class="form-grid">
+                        <label class="field">
+                            <span class="label">Stickiness <span class="info" tabindex="0" data-tip="Context field that keeps a user in or out. default: userId, then sessionId, then random.">?</span></span>
+                            <input class="input mono" list="stickiness-fields" x-model="stickiness">
+                        </label>
+                        <label class="field">
+                            <span class="label">Group ID <span class="info" tabindex="0" data-tip="Toggles with the same group and rollout reach the same users.">?</span></span>
+                            <input class="input mono" x-model="groupId" :placeholder="currentFeature && currentFeature.name">
+                        </label>
+                    </div>
+                </div>
+            </template>
+
+            <template x-if="listParameter()">
+                <label class="field">
+                    <span class="label"><span x-text="listParameter().label"></span> <span class="info" tabindex="0" data-tip="Comma or newline separated.">?</span></span>
+                    <textarea class="input textarea mono" rows="3" x-model="list" :placeholder="listParameter().placeholder"></textarea>
+                </label>
+            </template>
+
+            <label class="field">
+                <span class="label">Title <span class="faint">(optional)</span></span>
+                <input class="input" maxlength="200" x-model="title">
+            </label>
+
+            <section class="editor-section">
+                <div class="section-head">
+                    <p class="label">Constraints</p>
+                    <span class="info" tabindex="0" data-tip="All must match for the strategy to apply.">?</span>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn btn-sm" @click="addConstraint()">Add</button>
+                </div>
+                <div class="constraint-rows">
+                    <template x-for="(constraint, index) in constraints" :key="index">
+                        <div class="editor-row constraint-row">
+                            <input class="input mono constraint-field" list="context-fields" placeholder="field, e.g. country" aria-label="Context field" x-model="constraint.contextName">
+                            <select class="input select constraint-operator" aria-label="Operator" x-model="constraint.operator">
+                                <optgroup label="Lists"><option value="IN">is one of</option><option value="NOT_IN">is not one of</option></optgroup>
+                                <optgroup label="Text"><option value="STR_CONTAINS">contains</option><option value="STR_STARTS_WITH">starts with</option><option value="STR_ENDS_WITH">ends with</option></optgroup>
+                                <optgroup label="Numbers"><option value="NUM_EQ">=</option><option value="NUM_GT">&gt;</option><option value="NUM_GTE">≥</option><option value="NUM_LT">&lt;</option><option value="NUM_LTE">≤</option></optgroup>
+                                <optgroup label="Dates"><option value="DATE_AFTER">is after</option><option value="DATE_BEFORE">is before</option></optgroup>
+                                <optgroup label="Versions"><option value="SEMVER_EQ">version =</option><option value="SEMVER_GT">version &gt;</option><option value="SEMVER_LT">version &lt;</option></optgroup>
+                            </select>
+                            <span class="constraint-value">
+                                <input class="input mono" x-show="isMultiValue(constraint.operator)" x-model="constraint.valuesText" placeholder="values, comma separated" aria-label="Values">
+                                <input class="input" type="datetime-local" x-show="isDate(constraint.operator)" x-model="constraint.dateTime" aria-label="Date and time">
+                                <input class="input mono" x-show="!isMultiValue(constraint.operator) &amp;&amp; !isDate(constraint.operator)" x-model="constraint.value" :placeholder="valuePlaceholder(constraint.operator)" aria-label="Value">
+                            </span>
+                            <label class="check check-sm" title="Negate the result"><input type="checkbox" x-model="constraint.inverted"> NOT</label>
+                            <label class="check check-sm" title="Ignore case" x-show="constraint.operator.startsWith('STR_')"><input type="checkbox" x-model="constraint.caseInsensitive"> Aa</label>
+                            <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="constraints.splice(index, 1)" aria-label="Remove constraint" title="Remove"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+                        </div>
+                    </template>
+                </div>
+            </section>
+
+            <section class="editor-section">
+                <div class="section-head">
+                    <p class="label">Variants</p>
+                    <span class="info" tabindex="0" data-tip="Used instead of the toggle's variants when this strategy matches.">?</span>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn btn-sm" @click="addVariant()">Add</button>
+                </div>
+                <div data-include="tpl-variant-rows"></div>
+            </section>
+
+            <label class="check"><input type="checkbox" x-model="active"> Active</label>
+            <div data-include="tpl-editor-problem"></div>
+        </div>
+        <div class="card-footer">
+            <button type="button" class="btn" @click="$root.close()">Cancel</button>
+            <button type="submit" class="btn btn-primary" :disabled="saving"><span class="spinner" x-show="saving"></span><span x-text="strategyId ? 'Save strategy' : 'Add strategy'"></span></button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="dialog dialog-wide" x-data="variantsEditor" @variants-editor.window="open($event.detail)">
+    <form @submit.prevent="save()" novalidate>
+        <div class="card-header">
+            <h2 class="card-title">Variants <span class="faint">in</span> <span class="mono" x-text="env"></span></h2>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="$root.close()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="card-body editor-body">
+            <div class="section-head">
+                <p class="label">Variants</p>
+                <span class="info" tabindex="0" data-tip="Which version a user gets: picked by weight, sticky per user. A matching strategy's own variants take precedence.">?</span>
+                <span class="spacer"></span>
+                <button type="button" class="btn btn-sm" @click="addVariant()">Add</button>
+            </div>
+            <div data-include="tpl-variant-rows"></div>
+            <div data-include="tpl-editor-problem"></div>
+        </div>
+        <div class="card-footer">
+            <button type="button" class="btn" @click="$root.close()">Cancel</button>
+            <button type="submit" class="btn btn-primary" :disabled="saving"><span class="spinner" x-show="saving"></span>Save variants</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Copied into both dialogs by feature.js; overrides only show in the toggle variants editor -->
+<template id="tpl-variant-rows">
+    <div class="variant-rows">
+        <template x-for="(variant, index) in variants" :key="index">
+            <div class="variant-row">
+                <div class="editor-row variant-main">
+                    <span class="swatch" :class="'v' + (index % 6)"></span>
+                    <input class="input mono variant-name" data-variant-name placeholder="name, e.g. blue" maxlength="100" aria-label="Variant name" x-model="variant.name">
+                    <select class="input select variant-weight-type" aria-label="Weight" x-model="variant.weightType">
+                        <option value="variable">Auto</option>
+                        <option value="fix">Fixed</option>
+                    </select>
+                    <span class="weight-input">
+                        <input class="input mono" type="number" min="0" max="100" step="0.1" aria-label="Weight percent"
+                               x-model="variant.percent" :disabled="variant.weightType !== 'fix'" :placeholder="weightPlaceholder(index)">
+                        <span class="faint">%</span>
+                    </span>
+                    <select class="input select variant-payload-type" aria-label="Payload type" x-model="variant.payloadType">
+                        <option value="">No payload</option>
+                        <option value="string">string</option>
+                        <option value="json">json</option>
+                        <option value="csv">csv</option>
+                        <option value="number">number</option>
+                    </select>
+                    <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="variants.splice(index, 1)" aria-label="Remove variant" title="Remove"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+                </div>
+                <textarea class="input textarea mono" rows="2" placeholder="payload" aria-label="Payload" x-show="variant.payloadType" x-model="variant.payloadValue"></textarea>
+                <template x-if="withOverrides">
+                    <div class="override-rows">
+                        <template x-for="(override, overrideIndex) in variant.overrides" :key="overrideIndex">
+                            <div class="editor-row override-row">
+                                <input class="input input-sm mono override-field" list="context-fields" aria-label="Override field" x-model="override.contextName">
+                                <span class="faint small">in</span>
+                                <input class="input input-sm mono override-values" placeholder="values, comma separated" aria-label="Override values" x-model="override.valuesText">
+                                <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="variant.overrides.splice(overrideIndex, 1)" aria-label="Remove override" title="Remove"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+                            </div>
+                        </template>
+                        <button type="button" class="link small" @click="variant.overrides.push({ contextName: 'userId', valuesText: '' })">Pin users to this variant</button>
+                    </div>
+                </template>
+            </div>
+        </template>
+    </div>
+    <div class="variant-footer" x-show="variants.length">
+        <label class="field variant-stickiness">
+            <span class="label">Stickiness <span class="info" tabindex="0" data-tip="Context field that keeps a user on the same variant. default: userId, sessionId, then remoteAddress.">?</span></span>
+            <input class="input input-sm mono" list="stickiness-fields" x-model="variantStickiness">
+        </label>
+        <div class="variant-total hint" :class="{ 'text-danger': !weightSummary().valid }" x-text="weightSummary().text"></div>
+    </div>
+</template>
+
+<template id="tpl-editor-problem">
+    <div class="alert alert-danger" x-show="problem">
+        <div class="alert-body">
+            <p class="alert-title" x-text="problem && problem.title"></p>
+            <p x-show="problem && problem.detail" x-text="problem && problem.detail"></p>
+            <pre class="code" x-show="validationText()" x-text="validationText()"></pre>
+        </div>
+    </div>
+</template>
 
 <script type="text/x-mustache" id="tpl-feature">
     {{#data}}

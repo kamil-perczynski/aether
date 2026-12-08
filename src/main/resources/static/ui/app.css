@@ -1194,6 +1194,20 @@ kbd {
     font-size: 11px;
 }
 
+/* Inside a button: takes the button's colours; system fonts render ⌘ and ↵, the mono font doesn't */
+.kbd-button {
+    margin-left: 4px;
+    padding: 0 5px;
+    border: 0;
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+    color: inherit;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    font-size: 11px;
+    line-height: 18px;
+    opacity: 0.8;
+}
+
 /* Command palette */
 .cmdk-trigger {
     width: 100%;
@@ -1727,11 +1741,11 @@ button.link {
     font-size: 13px;
 }
 
-.constraint-row > [name="contextName"] {
+.constraint-row > .constraint-field {
     flex: 0 0 150px;
 }
 
-.constraint-row > [name="operator"] {
+.constraint-row > .constraint-operator {
     flex: 0 0 140px;
 }
 
@@ -1768,16 +1782,16 @@ button.link {
     gap: 8px;
 }
 
-.variant-main > [name="name"] {
+.variant-main > .variant-name {
     flex: 1;
     min-width: 0;
 }
 
-.variant-main > [name="weightType"] {
+.variant-main > .variant-weight-type {
     flex: 0 0 116px;
 }
 
-.variant-main > [name="payloadType"] {
+.variant-main > .variant-payload-type {
     flex: 0 0 120px;
 }
 
@@ -1792,11 +1806,11 @@ button.link {
     opacity: 0.7;
 }
 
-.override-row > [name="overrideField"] {
+.override-row > .override-field {
     width: 130px;
 }
 
-.override-row > [name="overrideValues"] {
+.override-row > .override-values {
     flex: 1;
     width: auto;
 }
@@ -1822,13 +1836,13 @@ button.link {
         flex-wrap: wrap;
     }
 
-    .constraint-row > [name="contextName"], .constraint-row > [name="operator"], .constraint-value {
+    .constraint-row > .constraint-field, .constraint-row > .constraint-operator, .constraint-value {
         flex: 1 1 100%;
     }
 }
 
 /* Components set display, which would otherwise win over the hidden attribute */
-[hidden] {
+[hidden], [x-cloak] {
     display: none !important;
 }
 
