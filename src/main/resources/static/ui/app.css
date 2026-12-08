@@ -2202,8 +2202,8 @@ button.link {
 
 .diff {
     margin-top: 8px;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-direction: column;
     gap: 12px;
 }
 
@@ -2217,15 +2217,12 @@ button.link {
     white-space: nowrap;
 }
 
-.audit-diff {
-    border-top: 1px solid var(--border);
+.audit-details td {
+    padding-top: 0;
+    white-space: normal;
+    background: var(--surface-2);
 }
 
-@media (max-width: 900px) {
-    .diff {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
 
 /* ---- permissions playground ---- */
 
