@@ -1,7 +1,7 @@
 package io.aether.controllers
 
-import io.aether.api.dto.DevTokenRequestDto
-import io.aether.api.dto.TaskCreateDto
+import io.aether.api.dto.ApiTokenCreateDto
+import io.aether.api.dto.FeatureCreateDto
 import io.github.ktor_batterypack.annotation.JsonValidator
 import io.github.ktor_batterypack.validation.ValidationParamType
 import io.github.ktor_batterypack.validation.ValidationResult
@@ -12,9 +12,9 @@ interface ApiValidator {
 
     companion object : ApiValidator by ApiValidatorImpl()
 
-    @ValidationParamType(TaskCreateDto::class)
-    fun validateTaskCreate(json: JsonNode): ValidationResult<JsonNode>
+    @ValidationParamType(FeatureCreateDto::class)
+    fun validateFeatureCreate(json: JsonNode): ValidationResult<JsonNode>
 
-    @ValidationParamType(DevTokenRequestDto::class)
-    fun validateDevTokenRequest(json: JsonNode): ValidationResult<JsonNode>
+    @ValidationParamType(ApiTokenCreateDto::class)
+    fun validateApiTokenCreate(json: JsonNode): ValidationResult<JsonNode>
 }

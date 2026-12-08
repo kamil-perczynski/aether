@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Feature toggle · aether</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="/ui/app.css">
+    <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/mustache@4.2.0/mustache.min.js" integrity="sha384-WASZCYHGuIg0bwkJEH65mhmbKS1x4/VKI2bzElPKmL5B3e0UaH45nIdqOm+BUuRA" crossorigin="anonymous"></script>
+    <script src="/ui/app.js"></script>
+</head>
+<body>
+<div class="header-placeholder" hx-get="/ui/nav.html" hx-trigger="load" hx-swap="outerHTML"></div>
+
+<main class="page page-narrow" style="margin: 0 auto">
+    <a href="/" class="back">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        Feature toggles
+    </a>
+
+    <div id="feature" hx-trigger="load" hx-ext="json-view" data-template="tpl-feature" data-prepare="feature">
+        <div class="stack">
+            <div class="skeleton" style="height: 64px"></div>
+            <div class="skeleton" style="height: 140px"></div>
+            <div class="skeleton" style="height: 220px"></div>
+        </div>
+    </div>
+</main>
+
+<script>
+    document.getElementById("feature").setAttribute("hx-get", "/api/admin/features/" + encodeURIComponent(queryParam("name") || ""));
+</script>
+
+<script type="text/x-mustache" id="tpl-feature">
+    {{#data}}
+    <div class="stack">
+    <div class="page-header">
+        <div class="stack-sm">
+            <div class="row">
+                <h1 class="page-title mono" style="font-size: 24px">{{name}}</h1>
+                <button class="btn btn-ghost btn-icon btn-sm" onclick="copyText(this, '{{name}}')" aria-label="Copy name" title="Copy name">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+            </div>
+            <div class="row">
+                <span class="badge">{{#typeLabel}}{{type}}{{/typeLabel}}</span>
+                <span class="badge">project: {{project}}</span>
+                <span class="faint small">Created {{#date}}{{createdAt}}{{/date}}</span>
+            </div>
+            {{#description}}<p class="muted" style="margin-top: 4px">{{description}}</p>{{/description}}
+        </div>
+    </div>
+
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">Environments</h2>
+            <span class="spacer"></span>
+            <span class="muted small">On in {{enabledCount}} of {{environments.length}}</span>
+        </div>
+        {{#environments}}
+        <div class="env-tile">
+            <span class="env-dot {{#enabled}}on{{/enabled}}"></span>
+            <div style="flex: 1">
+                <p class="strong">{{name}}</p>
+                <p class="muted small">{{#enabled}}On — SDKs using a {{name}} token see this toggle as enabled{{/enabled}}{{^enabled}}Off — SDKs using a {{name}} token see this toggle as disabled{{/enabled}}</p>
+            </div>
+            <button type="button" class="switch switch-lg" role="switch" aria-checked="{{enabled}}" aria-label="Toggle in {{name}}"
+                    hx-post="/api/admin/features/{{feature}}/environments/{{name}}/{{#enabled}}off{{/enabled}}{{^enabled}}on{{/enabled}}"
+                    hx-ext="json-view" data-template="tpl-feature" data-prepare="feature" hx-target="#feature"></button>
+        </div>
+        {{/environments}}
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">Use it in code</h2>
+            <span class="spacer"></span>
+            <a href="/tokens.html" class="link small">Get an API token →</a>
+        </div>
+        <div class="card-body">
+            <div class="stack-sm">
+                <p class="label">Node.js <span class="faint mono tiny">npm i unleash-client</span></p>
+<pre class="code">import { initialize } from "unleash-client";
+
+const unleash = initialize({
+  url: "{{origin}}/api/",
+  appName: "my-app",
+  customHeaders: { Authorization: process.env.AETHER_CLIENT_TOKEN },
+});
+
+unleash.on("synchronized", () => {
+  if (unleash.isEnabled("{{name}}")) {
+    // new behaviour
+  }
+});</pre>
+            </div>
+            <div class="stack-sm">
+                <p class="label">Browser <span class="faint mono tiny">npm i unleash-proxy-client</span></p>
+<pre class="code">import { UnleashClient } from "unleash-proxy-client";
+
+const unleash = new UnleashClient({
+  url: "{{origin}}/api/frontend",
+  clientKey: "&lt;frontend token&gt;",
+  appName: "my-web-app",
+});
+
+await unleash.start();
+unleash.isEnabled("{{name}}");</pre>
+            </div>
+        </div>
+    </section>
+
+    <section class="card" style="border-color: color-mix(in srgb, var(--danger) 30%, var(--border))">
+        <div class="card-body" style="flex-direction: row; align-items: center; flex-wrap: wrap">
+            <div style="flex: 1; min-width: 220px">
+                <p class="strong">Delete this toggle</p>
+                <p class="muted small">SDKs will treat <span class="mono">{{name}}</span> as unknown, which evaluates to off.</p>
+            </div>
+            <button class="btn btn-danger" hx-delete="/api/admin/features/{{name}}" hx-confirm="Delete {{name}}? This cannot be undone."
+                    hx-on::after-request="if (event.detail.successful) window.location.href = '/'">Delete toggle</button>
+        </div>
+    </section>
+    </div>
+    {{/data}}
+</script>
+</body>
+</html>

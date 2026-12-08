@@ -1,6 +1,5 @@
 package io.aether.infra
 
-import io.aether.infra.auth.AuthProps
 import io.github.ktor_batterypack.authz.AuthzProps
 import io.github.ktor_batterypack.authz.KtorBatterypackAuthzModule
 import io.github.ktor_batterypack.core.KtorBatterypackCoreModule
@@ -47,9 +46,6 @@ class AetherModule {
     @Singleton(binds = [BootstrapCallback::class])
     fun flywayMigrations(props: FlywayProps, dataSource: DataSource): FlywayMigrations =
         FlywayMigrations(props, dataSource)
-
-    @Singleton
-    fun authProps(configMap: ConfigMap): AuthProps = configMap.auth
 
     @Singleton
     fun authzProps(configMap: ConfigMap): AuthzProps = configMap.authz

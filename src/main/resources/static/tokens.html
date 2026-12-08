@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>API tokens · aether</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="/ui/app.css">
+    <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/mustache@4.2.0/mustache.min.js" integrity="sha384-WASZCYHGuIg0bwkJEH65mhmbKS1x4/VKI2bzElPKmL5B3e0UaH45nIdqOm+BUuRA" crossorigin="anonymous"></script>
+    <script src="/ui/app.js"></script>
+</head>
+<body>
+<div class="header-placeholder" hx-get="/ui/nav.html" hx-trigger="load" hx-swap="outerHTML"></div>
+
+<main class="page">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">API tokens</h1>
+            <p class="page-subtitle">SDKs authenticate with a token. Each token reads the toggles of one environment.</p>
+        </div>
+    </div>
+
+    <div class="grid split">
+        <div class="stack">
+            <div id="created"></div>
+            <div id="tokens" hx-get="/api/admin/api-tokens" hx-trigger="load, tokens-changed from:body" hx-ext="json-view"
+                 data-template="tpl-tokens" data-prepare="tokens">
+                <div class="skeleton" style="height: 200px"></div>
+            </div>
+        </div>
+
+        <section class="card">
+            <div class="card-header">
+                <h2 class="card-title">New token</h2>
+            </div>
+            <div hx-get="/api/admin/environments" hx-trigger="load" hx-ext="json-view" data-template="tpl-create-form">
+                <div class="card-body"><div class="skeleton" style="height: 220px"></div></div>
+            </div>
+        </section>
+    </div>
+</main>
+
+<script type="text/x-mustache" id="tpl-create-form">
+    <form hx-post="/api/admin/api-tokens" hx-ext="json-view" data-json-body hx-target="#created" data-template="tpl-created"
+          hx-on::after-request="if (event.detail.successful) { this.reset(); htmx.trigger(document.body, 'tokens-changed'); }">
+        <div class="card-body">
+            <label class="field">
+                <span class="label">Name</span>
+                <input class="input" name="tokenName" required maxlength="100" placeholder="checkout-service">
+            </label>
+            <label class="field">
+                <span class="label">Type</span>
+                <select class="input select" name="type">
+                    <option value="client">Client — server-side SDKs</option>
+                    <option value="frontend">Frontend — browser &amp; mobile SDKs</option>
+                </select>
+            </label>
+            <label class="field">
+                <span class="label">Environment</span>
+                <select class="input select" name="environment">
+                    {{#data}}<option value="{{name}}">{{name}}</option>{{/data}}
+                </select>
+            </label>
+            <button type="submit" class="btn btn-primary btn-block">Create token</button>
+        </div>
+    </form>
+</script>
+
+<script type="text/x-mustache" id="tpl-created">
+    {{#data}}
+    <div class="alert alert-success">
+        <div class="alert-body" style="gap: 10px">
+            <p class="alert-title">Token “{{tokenName}}” created</p>
+            <div class="row" style="flex-wrap: nowrap">
+                <code class="secret">{{secret}}</code>
+                <button class="btn btn-sm" onclick="copyText(this, '{{secret}}')">Copy</button>
+            </div>
+            <p class="muted tiny">Pass it as the <span class="mono">Authorization</span> header ({{type}} SDKs, {{environment}} environment).</p>
+        </div>
+    </div>
+    {{/data}}
+</script>
+
+<script type="text/x-mustache" id="tpl-tokens">
+    {{#data}}
+    {{#items.length}}
+    <div class="card" style="overflow: hidden">
+        <div class="table-wrap" style="border: 0; border-radius: 0">
+            <table class="table table-flags">
+                <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Environment</th>
+                    <th>Secret</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                {{#items}}
+                <tr>
+                    <td><p class="strong">{{tokenName}}</p><p class="faint tiny">{{#date}}{{createdAt}}{{/date}}</p></td>
+                    <td><span class="badge {{#frontend}}badge-info{{/frontend}}{{^frontend}}badge-success{{/frontend}}">{{type}}</span></td>
+                    <td><span class="badge badge-dot">{{environment}}</span></td>
+                    <td>
+                        <div class="row" style="flex-wrap: nowrap; gap: 4px">
+                            <span class="mono masked">{{masked}}</span>
+                            <button class="btn btn-ghost btn-icon btn-sm" onclick="copyText(this, '{{secret}}')" aria-label="Copy secret" title="Copy secret">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                            </button>
+                        </div>
+                    </td>
+                    <td style="text-align: right">
+                        <button class="btn btn-danger btn-sm" hx-delete="/api/admin/api-tokens/{{id}}" hx-confirm="Revoke {{tokenName}}? SDKs using it will stop receiving toggles."
+                                hx-on::after-request="if (event.detail.successful) htmx.trigger(document.body, 'tokens-changed')">Revoke</button>
+                    </td>
+                </tr>
+                {{/items}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {{/items.length}}
+    {{^items.length}}
+    <div class="card">
+        <div class="empty">
+            <span class="icon-tile">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></svg>
+            </span>
+            <div class="stack-sm">
+                <p class="card-title">No tokens yet</p>
+                <p class="muted">Create a client token for backend services or a frontend token for browsers.</p>
+            </div>
+        </div>
+    </div>
+    {{/items.length}}
+    {{/data}}
+</script>
+</body>
+</html>

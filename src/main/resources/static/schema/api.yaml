@@ -2,52 +2,150 @@ openapi: 3.0.3
 info:
   version: 0.0.1
   title: aether API
+  description: |
+    Feature toggles. `/api/client/*` and `/api/frontend/*` follow the Unleash API so Unleash SDKs work unchanged;
+    they authenticate with an API token sent as the raw `Authorization` header value.
 servers:
   - url: /
-security:
-  - BearerAuth: []
 paths:
-  /api/tasks:
+  /api/admin/environments:
     get:
-      tags: [Tasks]
-      operationId: listTasks
-      summary: List tasks (requires task:read)
+      tags: [Admin]
+      operationId: listEnvironments
+      summary: List environments
       responses:
         "200":
-          description: Tasks, newest first
+          description: Environments in display order
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/Task"
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
+                  $ref: "#/components/schemas/Environment"
+  /api/admin/features:
+    get:
+      tags: [Admin]
+      operationId: listFeatures
+      summary: List feature toggles with their per-environment state
+      responses:
+        "200":
+          description: Toggles, alphabetically
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeatureList"
     post:
-      tags: [Tasks]
-      operationId: createTask
-      summary: Create a task (requires task:write)
+      tags: [Admin]
+      operationId: createFeature
+      summary: Create a feature toggle (disabled in every environment)
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/TaskCreate"
+              $ref: "#/components/schemas/FeatureCreate"
       responses:
         "201":
-          description: Created task
+          description: Created toggle
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Task"
+                $ref: "#/components/schemas/Feature"
         "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
-  /api/tasks/{id}:
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/admin/features/{featureName}:
+    parameters:
+      - $ref: "#/components/parameters/FeatureName"
     get:
-      tags: [Tasks]
-      operationId: getTask
-      summary: Get a task (requires task:read)
+      tags: [Admin]
+      operationId: getFeature
+      summary: Get a feature toggle
+      responses:
+        "200":
+          description: The toggle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+        "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [Admin]
+      operationId: deleteFeature
+      summary: Delete a feature toggle
+      responses:
+        "204":
+          description: Deleted
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/features/{featureName}/environments/{environment}/on:
+    post:
+      tags: [Admin]
+      operationId: enableFeature
+      summary: Turn a toggle on in an environment
+      parameters:
+        - $ref: "#/components/parameters/FeatureName"
+        - $ref: "#/components/parameters/EnvironmentName"
+      responses:
+        "200":
+          description: Updated toggle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/features/{featureName}/environments/{environment}/off:
+    post:
+      tags: [Admin]
+      operationId: disableFeature
+      summary: Turn a toggle off in an environment
+      parameters:
+        - $ref: "#/components/parameters/FeatureName"
+        - $ref: "#/components/parameters/EnvironmentName"
+      responses:
+        "200":
+          description: Updated toggle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/api-tokens:
+    get:
+      tags: [Admin]
+      operationId: listApiTokens
+      summary: List API tokens
+      responses:
+        "200":
+          description: Tokens, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiToken"
+    post:
+      tags: [Admin]
+      operationId: createApiToken
+      summary: Create an API token for an SDK
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApiTokenCreate"
+      responses:
+        "201":
+          description: Created token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiToken"
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/api-tokens/{id}:
+    delete:
+      tags: [Admin]
+      operationId: deleteApiToken
+      summary: Revoke an API token
       parameters:
         - name: id
           in: path
@@ -56,41 +154,110 @@ paths:
             type: integer
             format: int64
       responses:
-        "200":
-          description: The task
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
+        "204":
+          description: Revoked
         "404": { $ref: "#/components/responses/Problem" }
-  /api/dev/token:
-    post:
-      tags: [Dev]
-      operationId: issueDevToken
-      summary: Issue a signed JWT for local testing (only when auth.devTokens is enabled)
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/DevTokenRequest"
+  /api/client/features:
+    get:
+      tags: [Client (Unleash)]
+      operationId: getClientFeatures
+      summary: Toggle configuration for server-side SDKs (requires a client token)
+      security:
+        - ApiToken: []
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
       responses:
         "200":
-          description: Signed access token
+          description: Toggles for the token's environment
+          headers:
+            ETag:
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DevTokenResponse"
-        "400": { $ref: "#/components/responses/Problem" }
+                $ref: "#/components/schemas/ClientFeatures"
+        "304":
+          description: Unchanged since the ETag in If-None-Match
+        "401":
+          description: Missing or invalid token
+  /api/client/features/{featureName}:
+    get:
+      tags: [Client (Unleash)]
+      operationId: getClientFeature
+      summary: A single toggle for server-side SDKs (requires a client token)
+      security:
+        - ApiToken: []
+      parameters:
+        - $ref: "#/components/parameters/FeatureName"
+      responses:
+        "200":
+          description: The toggle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientFeature"
+        "401":
+          description: Missing or invalid token
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/client/register:
+    post:
+      tags: [Client (Unleash)]
+      operationId: registerClient
+      summary: SDK registration (accepted and ignored)
+      security:
+        - ApiToken: []
+      responses:
+        "202":
+          description: Accepted
+  /api/client/metrics:
+    post:
+      tags: [Client (Unleash)]
+      operationId: clientMetrics
+      summary: SDK usage metrics (accepted and ignored)
+      security:
+        - ApiToken: []
+      responses:
+        "202":
+          description: Accepted
+  /api/frontend:
+    get:
+      tags: [Frontend (Unleash)]
+      operationId: getFrontendToggles
+      summary: Enabled toggles for frontend SDKs (requires a frontend token)
+      security:
+        - ApiToken: []
+      responses:
+        "200":
+          description: Toggles enabled in the token's environment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FrontendToggles"
+        "401":
+          description: Missing or invalid token
 components:
   securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    ApiToken:
+      type: apiKey
+      in: header
+      name: Authorization
+  parameters:
+    FeatureName:
+      name: featureName
+      in: path
+      required: true
+      schema:
+        type: string
+    EnvironmentName:
+      name: environment
+      in: path
+      required: true
+      schema:
+        type: string
   responses:
     Problem:
       description: RFC 7807 problem detail
@@ -99,63 +266,197 @@ components:
           schema:
             type: object
   schemas:
-    TaskCreate:
+    Environment:
       type: object
-      required:
-        - title
+      required: [name, type, sortOrder]
       properties:
-        title:
+        name:
+          type: string
+        type:
+          type: string
+        sortOrder:
+          type: integer
+    FeatureCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
           type: string
           minLength: 1
-          maxLength: 200
+          maxLength: 100
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
         description:
           type: string
-          maxLength: 2000
-        dueDate:
+          maxLength: 1000
+        type:
           type: string
-          format: date
-    Task:
+          description: "One of: release, experiment, operational, kill-switch, permission. Defaults to release."
+          # A pattern, not an enum: the KSP validator checks enums against Kotlin constant names (killMinusSwitch)
+          pattern: "^(release|experiment|operational|kill-switch|permission)$"
+    FeatureEnvironment:
       type: object
-      required:
-        - id
-        - title
-        - createdBy
-        - createdAt
+      required: [name, type, enabled]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        enabled:
+          type: boolean
+    Feature:
+      type: object
+      required: [name, project, type, stale, impressionData, environments, createdAt]
+      properties:
+        name:
+          type: string
+        project:
+          type: string
+        description:
+          type: string
+        type:
+          type: string
+        stale:
+          type: boolean
+        impressionData:
+          type: boolean
+        environments:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeatureEnvironment"
+        createdAt:
+          type: string
+          format: date-time
+    FeatureList:
+      type: object
+      required: [environments, features]
+      properties:
+        environments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Environment"
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/Feature"
+    ApiTokenCreate:
+      type: object
+      required: [tokenName, type, environment]
+      properties:
+        tokenName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          type: string
+          enum: [client, frontend]
+        environment:
+          type: string
+          minLength: 1
+    ApiToken:
+      type: object
+      required: [id, tokenName, type, environment, project, secret, createdAt]
       properties:
         id:
           type: integer
           format: int64
-        title:
+        tokenName:
           type: string
-        description:
+        type:
           type: string
-        dueDate:
+        environment:
           type: string
-          format: date
-        createdBy:
+        project:
+          type: string
+        secret:
           type: string
         createdAt:
           type: string
           format: date-time
-    DevTokenRequest:
+    ClientStrategy:
       type: object
-      required:
-        - userId
-        - groups
+      required: [name, parameters, constraints]
       properties:
-        userId:
+        name:
           type: string
-          minLength: 1
-          maxLength: 100
-        groups:
-          type: array
-          maxItems: 10
-          items:
+        parameters:
+          type: object
+          additionalProperties:
             type: string
-    DevTokenResponse:
+        constraints:
+          type: array
+          items:
+            type: object
+    ClientFeature:
       type: object
-      required:
-        - accessToken
+      required: [name, type, enabled, stale, impressionData, project, strategies, variants]
       properties:
-        accessToken:
+        name:
           type: string
+        description:
+          type: string
+        type:
+          type: string
+        enabled:
+          type: boolean
+        stale:
+          type: boolean
+        impressionData:
+          type: boolean
+        project:
+          type: string
+        strategies:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClientStrategy"
+        variants:
+          type: array
+          items:
+            type: object
+    ClientFeaturesQuery:
+      type: object
+      required: [environment]
+      properties:
+        environment:
+          type: string
+    ClientFeatures:
+      type: object
+      required: [version, features, query]
+      properties:
+        version:
+          type: integer
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClientFeature"
+        query:
+          $ref: "#/components/schemas/ClientFeaturesQuery"
+    FrontendVariant:
+      type: object
+      required: [name, enabled, feature_enabled]
+      properties:
+        name:
+          type: string
+        enabled:
+          type: boolean
+        feature_enabled:
+          type: boolean
+    FrontendToggle:
+      type: object
+      required: [name, enabled, variant, impressionData]
+      properties:
+        name:
+          type: string
+        enabled:
+          type: boolean
+        variant:
+          $ref: "#/components/schemas/FrontendVariant"
+        impressionData:
+          type: boolean
+    FrontendToggles:
+      type: object
+      required: [toggles]
+      properties:
+        toggles:
+          type: array
+          items:
+            $ref: "#/components/schemas/FrontendToggle"

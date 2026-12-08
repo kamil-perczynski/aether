@@ -38,6 +38,7 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql:${batterypackLibs.versions.flyway.get()}")
 
     implementation(ktorLibs.server.auth.jwt)
+    implementation(ktorLibs.server.cors)
     implementation(ktorLibs.server.webjars)
     implementation(batterypackLibs.webjars.swagger.ui)
 
@@ -48,6 +49,7 @@ dependencies {
     testImplementation(batterypackLibs.ktor.batterypack.database.testing)
     testImplementation(batterypackLibs.testcontainers)
     testImplementation(ktorLibs.server.testHost)
+    testImplementation("io.getunleash:unleash-client-java:12.3.3")
 }
 
 openApiGenerate {
@@ -60,6 +62,7 @@ openApiGenerate {
     modelPackage.set("io.aether.api.dto")
     modelNameSuffix.set("Dto")
     auth.set("false")
+    cleanupOutput.set(true)
 
     typeMappings.set(
         mapOf("double" to "java.math.BigDecimal")
