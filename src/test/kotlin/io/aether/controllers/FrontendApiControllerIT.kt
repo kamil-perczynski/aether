@@ -39,8 +39,8 @@ class FrontendApiControllerIT : AetherIT() {
             val own = setOf(prodOnly.name, devOnly.name, off.name)
 
             // when a frontend SDK fetches toggles with GET and POST
-            val get = httpClient.get("/api/frontend") { header(HttpHeaders.Authorization, token.secret) }
-            val post = httpClient.post("/api/frontend") { header(HttpHeaders.Authorization, token.secret) }
+            val get = anonymousHttpClient.get("/api/frontend") { header(HttpHeaders.Authorization, token.secret) }
+            val post = anonymousHttpClient.post("/api/frontend") { header(HttpHeaders.Authorization, token.secret) }
 
             // then of the three only the production toggle is returned, with the disabled variant
             assertThat(get.status).isEqualTo(HttpStatusCode.OK)
@@ -65,7 +65,7 @@ class FrontendApiControllerIT : AetherIT() {
             val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "production"))
 
             // when it is used on the frontend API
-            val response = httpClient.get("/api/frontend") { header(HttpHeaders.Authorization, token.secret) }
+            val response = anonymousHttpClient.get("/api/frontend") { header(HttpHeaders.Authorization, token.secret) }
 
             // then it is rejected
             assertThat(response.status).isEqualTo(HttpStatusCode.Unauthorized)
@@ -79,12 +79,12 @@ class FrontendApiControllerIT : AetherIT() {
             val token = apiTokenService.create(apiTokenCreate(ApiTokenType.FRONTEND, "development"))
 
             // when a browser sends a preflight and then the request from another origin
-            val preflight = httpClient.options("/api/frontend") {
+            val preflight = anonymousHttpClient.options("/api/frontend") {
                 header(HttpHeaders.Origin, "https://shop.example.com")
                 header(HttpHeaders.AccessControlRequestMethod, "GET")
                 header(HttpHeaders.AccessControlRequestHeaders, "authorization,unleash-appname")
             }
-            val request = httpClient.get("/api/frontend") {
+            val request = anonymousHttpClient.get("/api/frontend") {
                 header(HttpHeaders.Origin, "https://shop.example.com")
                 header(HttpHeaders.Authorization, token.secret)
             }
@@ -104,8 +104,8 @@ class FrontendApiControllerIT : AetherIT() {
             val token = apiTokenService.create(apiTokenCreate(ApiTokenType.FRONTEND, "development"))
 
             // when the SDK registers and sends metrics
-            val register = httpClient.post("/api/frontend/client/register") { header(HttpHeaders.Authorization, token.secret) }
-            val metrics = httpClient.post("/api/frontend/client/metrics") { header(HttpHeaders.Authorization, token.secret) }
+            val register = anonymousHttpClient.post("/api/frontend/client/register") { header(HttpHeaders.Authorization, token.secret) }
+            val metrics = anonymousHttpClient.post("/api/frontend/client/metrics") { header(HttpHeaders.Authorization, token.secret) }
 
             // then both are accepted
             assertThat(register.status).isEqualTo(HttpStatusCode.Accepted)

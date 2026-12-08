@@ -28,6 +28,9 @@ services:
       APP_PROFILES: local
       # Hoplite maps env vars with a double underscore: DATABASE__URL -> database.url
       DATABASE__URL: jdbc:postgresql://postgres:5432/aether
+      # Compose reads these from .env
+      COGNITO_CLIENT_SECRET: ${COGNITO_CLIENT_SECRET}
+      OIDC_STATE_ENCRYPTION_KEY: ${OIDC_STATE_ENCRYPTION_KEY}
     depends_on:
       postgres:
         condition: service_healthy

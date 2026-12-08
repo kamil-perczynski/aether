@@ -1,5 +1,7 @@
 package io.aether.infra
 
+import io.aether.infra.oidc.OidcProps
+import io.aether.infra.oidc.OidcProviderFactory
 import io.github.ktor_batterypack.authz.AuthzProps
 import io.github.ktor_batterypack.authz.KtorBatterypackAuthzModule
 import io.github.ktor_batterypack.core.KtorBatterypackCoreModule
@@ -10,6 +12,8 @@ import io.github.ktor_batterypack.database.KtorBatterypackDatabaseModule
 import io.github.ktor_batterypack.database.flyway.FlywayMigrations
 import io.github.ktor_batterypack.database.flyway.FlywayProps
 import io.github.ktor_batterypack.metrics.KtorBatterypackMetricsModule
+import io.ktor.server.auth.oidc.OidcProvider
+import io.ktor.utils.io.ExperimentalKtorApi
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.koin.core.annotation.ComponentScan
 import org.koin.core.annotation.Configuration
@@ -57,6 +61,17 @@ class AetherModule {
     @Singleton
     fun authzProps(configMap: ConfigMap): AuthzProps {
         return configMap.authz
+    }
+
+    @Singleton
+    fun oidcProps(configMap: ConfigMap): OidcProps {
+        return configMap.oidc
+    }
+
+    @OptIn(ExperimentalKtorApi::class)
+    @Singleton
+    fun oidcProvider(oidcProviderFactory: OidcProviderFactory): OidcProvider {
+        return oidcProviderFactory.create()
     }
 
     @Singleton
