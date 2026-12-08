@@ -42,4 +42,5 @@ enum class AccessAction(val label: String, val requirement: Requirement, val per
     READ_API_TOKENS("See API tokens", Exact(API_TOKEN_READ), false),
     WRITE_API_TOKENS("Create and revoke API tokens", Exact(API_TOKEN_WRITE), false),
     READ_PERMISSIONS("Use the permissions playground", Exact(PERMISSION_READ), false),
+    CLEAR_CACHES("Clear caches", Exact(CACHE_CLEAR), false),
 }

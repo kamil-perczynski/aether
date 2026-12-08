@@ -1,5 +1,6 @@
 package io.aether.infra
 
+import io.aether.domain.cache.CacheProps
 import io.aether.domain.metrics.MetricsProps
 import io.aether.infra.oidc.OidcProps
 import io.github.ktor_batterypack.authz.AuthzProps
@@ -14,4 +15,5 @@ data class ConfigMap(
     val authz: AuthzProps = AuthzProps(),
     val oidc: OidcProps,
     val metrics: MetricsProps = MetricsProps(),
+    val cache: CacheProps = CacheProps(),
 )

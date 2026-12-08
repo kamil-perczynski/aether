@@ -1,5 +1,6 @@
 package io.aether.infra
 
+import io.aether.domain.cache.CacheProps
 import io.aether.domain.metrics.MetricsProps
 import io.aether.infra.oidc.OidcProps
 import io.aether.infra.oidc.OidcProviderFactory
@@ -78,6 +79,11 @@ class AetherModule {
     @Singleton
     fun metricsProps(configMap: ConfigMap): MetricsProps {
         return configMap.metrics
+    }
+
+    @Singleton
+    fun cacheProps(configMap: ConfigMap): CacheProps {
+        return configMap.cache
     }
 
     // Not KtorHttpClientFactory: its header logging would log every userinfo call

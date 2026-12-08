@@ -9,6 +9,7 @@ const val ENVIRONMENT_WRITE = "environment:write"
 const val API_TOKEN_READ = "api-token:read"
 const val API_TOKEN_WRITE = "api-token:write"
 const val AUDIT_READ = "audit:read"
+const val CACHE_CLEAR = "cache:clear"
 const val FEATURE_EXPORT = "feature:export"
 const val PERMISSION_READ = "permission:read"
 

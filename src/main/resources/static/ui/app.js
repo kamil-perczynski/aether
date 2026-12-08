@@ -29,6 +29,7 @@ const sharedTemplates = {
         "<div>{{#groups}}<span class=\"badge\">{{.}}</span>{{/groups}}" +
         '{{^groups.length}}<span class="badge badge-warning">No group yet: ask an admin for access</span>{{/groups.length}}</div>' +
         "</div>" +
+        '{{#canClearCaches}}<button type="button" class="menu-item" onclick="clearCaches()">Clear caches</button>{{/canClearCaches}}' +
         '<a class="danger" href="/auth/sign-out">Sign out</a>' +
         "</div>" +
         "{{/data}}" +
@@ -76,7 +77,8 @@ const AUDIT_ACTIONS = {
     ENVIRONMENT_UPDATED: "changed the environment",
     ENVIRONMENT_DELETED: "deleted the environment",
     API_TOKEN_CREATED: "created the token",
-    API_TOKEN_REVOKED: "revoked the token"
+    API_TOKEN_REVOKED: "revoked the token",
+    CACHES_CLEARED: "cleared the caches"
 };
 
 function prepareAuditEvent(event) {
@@ -196,6 +198,7 @@ function maskSecret(secret) {
 
 const preparers = {
     me: function (me) {
+        me.canClearCaches = hasPermission(me, "cache:clear");
         me.displayName = me.name || me.preferredUsername || me.email || me.username || me.id;
         me.initials = me.displayName.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map(function (part) {
             return part[0];
@@ -358,6 +361,21 @@ document.addEventListener("click", function (event) {
         }
     });
 });
+
+function clearCaches() {
+    confirmDialog({
+        message: "Clear this instance's caches? SDKs keep working; the next requests reload toggles and tokens from the database.",
+        confirmLabel: "Clear caches",
+        danger: false
+    }).then(function (confirmed) {
+        if (!confirmed) {
+            return;
+        }
+        fetch("/api/admin/caches/clear", { method: "POST" }).then(function (response) {
+            toast(response.ok ? "Caches cleared" : "Couldn't clear caches: " + response.status);
+        });
+    });
+}
 
 function toggleTheme() {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";

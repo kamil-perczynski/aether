@@ -66,3 +66,4 @@ authz:
         - feature:export
         - feature:import
         - permission:read
+        - cache:clear

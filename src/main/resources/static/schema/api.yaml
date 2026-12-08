@@ -469,6 +469,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PermissionsMatrix"
+  /api/admin/caches/clear:
+    post:
+      tags: [Admin]
+      operationId: clearCaches
+      summary: Clear this instance's caches (needs cache:clear)
+      description: Drops the toggle snapshot, serialized client payloads and API token lookups; the next request reloads them.
+      responses:
+        "204":
+          description: Cleared
   /api/admin/api-tokens:
     get:
       tags: [Admin]

@@ -1,5 +1,7 @@
 package io.aether.controllers
 
+import com.github.benmanes.caffeine.cache.Cache
+import com.github.benmanes.caffeine.cache.Caffeine
 import io.aether.api.dto.ClientFeatureDto
 import io.aether.api.dto.ClientFeaturesDto
 import io.aether.api.dto.ClientFeaturesQueryDto
@@ -18,6 +20,8 @@ import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics
 import org.koin.core.annotation.Singleton
 import tools.jackson.databind.json.JsonMapper
 import java.security.MessageDigest
@@ -29,27 +33,31 @@ class ClientApiController(
     private val sdkAuth: SdkAuth,
     private val sdkMetrics: SdkMetricsEndpoints,
     private val jsonMapper: JsonMapper,
+    meterRegistry: MeterRegistry,
 ) : KtorController {
+
+    // Serialized once per snapshot and environment, not once per poll
+    private val payloads: Cache<String, ClientPayload> = Caffeine.newBuilder()
+        .maximumSize(1_000)
+        .recordStats()
+        .build()
+
+    init {
+        CaffeineCacheMetrics.monitor(meterRegistry, payloads, "aether.client.payload")
+    }
 
     override fun register(routing: Routing) {
         routing.route("/api/client") {
             get("/features") {
                 val token = sdkAuth.authenticate(call, ApiTokenType.CLIENT) ?: return@get
-                val body = jsonMapper.writeValueAsBytes(
-                    ClientFeaturesDto(
-                        version = 2,
-                        features = featureService.clientFeatures(token.environment).map(::toClientDto),
-                        query = ClientFeaturesQueryDto(environment = token.environment),
-                    )
-                )
+                val payload = payload(token.environment)
 
                 // SDKs poll every few seconds; the ETag lets them skip unchanged payloads
-                val etag = "\"${HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body), 0, 16)}\""
-                call.response.header(HttpHeaders.ETag, etag)
-                if (call.request.headers[HttpHeaders.IfNoneMatch] == etag) {
+                call.response.header(HttpHeaders.ETag, payload.etag)
+                if (call.request.headers[HttpHeaders.IfNoneMatch] == payload.etag) {
                     call.respond(HttpStatusCode.NotModified)
                 } else {
-                    call.respondBytes(body, ContentType.Application.Json)
+                    call.respondBytes(payload.body, ContentType.Application.Json)
                 }
             }
 
@@ -63,7 +71,27 @@ class ClientApiController(
             post("/metrics") { sdkMetrics.metrics(call, ApiTokenType.CLIENT) }
         }
     }
+
+    private suspend fun payload(environment: String): ClientPayload {
+        val features = featureService.clientFeatures(environment)
+        payloads.getIfPresent(environment)?.takeIf { it.snapshotId == features.snapshotId }?.let { return it }
+        val body = jsonMapper.writeValueAsBytes(
+            ClientFeaturesDto(
+                version = 2,
+                features = features.features.map(::toClientDto),
+                query = ClientFeaturesQueryDto(environment = environment),
+            )
+        )
+        val etag = "\"${HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body), 0, 16)}\""
+        return ClientPayload(features.snapshotId, body, etag).also { payloads.put(environment, it) }
+    }
 }
+
+private class ClientPayload(
+    val snapshotId: Long,
+    val body: ByteArray,
+    val etag: String,
+)
 
 private fun toClientDto(feature: ClientFeature): ClientFeatureDto {
     return ClientFeatureDto(
