@@ -35,6 +35,7 @@ dependencies {
     implementation(batterypackLibs.exposed.core)
     implementation(batterypackLibs.exposed.jdbc)
     implementation(batterypackLibs.exposed.java.time)
+    implementation(batterypackLibs.exposed.json)
     implementation(batterypackLibs.flyway.core)
     implementation("org.flywaydb:flyway-database-postgresql:${batterypackLibs.versions.flyway.get()}")
 

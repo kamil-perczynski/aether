@@ -12,11 +12,12 @@
     <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
     <script src="https://unpkg.com/mustache@4.2.0/mustache.min.js" integrity="sha384-WASZCYHGuIg0bwkJEH65mhmbKS1x4/VKI2bzElPKmL5B3e0UaH45nIdqOm+BUuRA" crossorigin="anonymous"></script>
     <script src="/ui/app.js"></script>
+    <script src="/ui/feature.js"></script>
 </head>
 <body>
 <div class="sidebar-placeholder" hx-get="/ui/nav.html" hx-trigger="load" hx-swap="outerHTML"></div>
 
-<main class="page page-narrow" style="margin: 0 auto">
+<main class="page">
     <a href="/" class="back">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
         Feature toggles
@@ -55,32 +56,91 @@
         </div>
     </div>
 
-    <section class="card">
-        <div class="card-header">
-            <h2 class="card-title">Environments</h2>
-            <span class="spacer"></span>
-            <span class="muted small">On in {{enabledCount}} of {{environments.length}}</span>
-        </div>
-        {{#environments}}
-        <div class="env-tile">
-            <span class="env-dot {{#enabled}}on{{/enabled}}"></span>
-            <div style="flex: 1">
-                <p class="strong">{{name}}</p>
-                <p class="muted small">{{#enabled}}On — SDKs using a {{name}} token see this toggle as enabled{{/enabled}}{{^enabled}}Off — SDKs using a {{name}} token see this toggle as disabled{{/enabled}}</p>
-            </div>
+    {{#environments}}
+    <section class="card env-card">
+        <div class="env-head">
             <button type="button" class="switch switch-lg" role="switch" aria-checked="{{enabled}}" aria-label="Toggle in {{name}}"
                     hx-post="/api/admin/features/{{feature}}/environments/{{name}}/{{#enabled}}off{{/enabled}}{{^enabled}}on{{/enabled}}"
                     hx-ext="json-view" data-template="tpl-feature" data-prepare="feature" hx-target="#feature"></button>
+            <h2 class="env-name mono">{{name}}</h2>
+            <span class="badge {{stateClass}}">{{stateLabel}}</span>
         </div>
-        {{/environments}}
-    </section>
+        <div class="env-body">
+            <div class="env-column">
+                <div class="block-head">
+                    <h3 class="block-title">Strategies</h3>
+                    <span class="info" tabindex="0" data-tip="Who gets the toggle. It's on when any active strategy matches; with none, it's on for everyone.">?</span>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn btn-sm" onclick="openStrategyEditor('{{name}}')">Add</button>
+                </div>
+                {{^hasStrategies}}<p class="muted">None: on for everyone</p>{{/hasStrategies}}
+                {{#hasStrategies}}
+                <ol class="strategy-list">
+                    {{#strategies}}
+                    <li class="strategy {{#disabled}}is-disabled{{/disabled}}">
+                        <div class="strategy-main">
+                            <div class="strategy-title">
+                                <span class="strong">{{label}}</span>
+                                {{#rollout}}<span class="rollout"><span class="rollout-bar"><span style="width: {{rollout}}%"></span></span><span class="mono">{{rollout}}%</span></span>{{/rollout}}
+                                {{#disabled}}<span class="badge badge-warning">Inactive</span>{{/disabled}}
+                            </div>
+                            {{#title}}<p class="muted">{{title}}</p>{{/title}}
+                            {{#detail}}<p class="strategy-detail">{{detail}}</p>{{/detail}}
+                            {{#constraintItems}}
+                            <p class="constraint"><span class="mono">{{field}}</span> <span class="muted">{{operator}}</span> {{#values}}<span class="value mono">{{.}}</span>{{/values}}</p>
+                            {{/constraintItems}}
+                            {{#variantItems.length}}
+                            <p class="strategy-variants">{{#variantItems}}<span class="value"><span class="swatch {{color}}"></span><span class="mono">{{name}}</span> <span class="muted">{{percent}}</span></span>{{/variantItems}}</p>
+                            {{/variantItems.length}}
+                        </div>
+                        <div class="strategy-actions">
+                            <button type="button" class="btn btn-ghost btn-icon btn-sm" onclick="openStrategyEditor('{{env}}', '{{id}}')" aria-label="Edit strategy" title="Edit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                            <button type="button" class="btn btn-ghost btn-icon btn-sm btn-danger" aria-label="Delete strategy" title="Delete"
+                                    hx-delete="/api/admin/features/{{feature}}/environments/{{env}}/strategies/{{id}}"
+                                    hx-confirm="Delete the {{label}} strategy in {{env}}?" data-confirm-label="Delete strategy"
+                                    hx-ext="json-view" data-template="tpl-feature" data-prepare="feature" hx-target="#feature"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>
+                        </div>
+                    </li>
+                    {{/strategies}}
+                </ol>
+                {{/hasStrategies}}
+            </div>
 
-    <section class="card">
-        <div class="card-header">
+            <div class="env-column">
+                <div class="block-head">
+                    <h3 class="block-title">Variants</h3>
+                    <span class="info" tabindex="0" data-tip="Which version a user gets: picked by weight, sticky per user. A matching strategy's own variants take precedence.">?</span>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn btn-sm" onclick="openVariantsEditor('{{name}}')">{{#hasVariants}}Edit{{/hasVariants}}{{^hasVariants}}Add{{/hasVariants}}</button>
+                </div>
+                {{^hasVariants}}<p class="muted">None</p>{{/hasVariants}}
+                {{#hasVariants}}
+                <div class="variant-bar">{{#variantItems}}<span class="{{color}}" style="flex: {{weight}} 1 0" title="{{name}} {{percent}}"></span>{{/variantItems}}</div>
+                <table class="variant-table">
+                    <tbody>
+                    {{#variantItems}}
+                    <tr>
+                        <td><span class="swatch {{color}}"></span> <span class="mono strong">{{name}}</span></td>
+                        <td class="num">{{percent}}{{#fixed}} <span class="faint" title="Fixed weight">fixed</span>{{/fixed}}</td>
+                        <td class="payload">{{#payloadType}}<span class="mono" title="{{payloadType}} payload">{{payloadValue}}</span>{{/payloadType}}</td>
+                    </tr>
+                    {{#overrideTexts.length}}<tr class="override"><td colspan="3">{{#overrideTexts}}<span class="muted">pinned:</span> <span class="mono">{{.}}</span> {{/overrideTexts}}</td></tr>{{/overrideTexts.length}}
+                    {{/variantItems}}
+                    </tbody>
+                </table>
+                <p class="faint small">Sticky on <span class="mono">{{stickiness}}</span></p>
+                {{/hasVariants}}
+            </div>
+        </div>
+    </section>
+    {{/environments}}
+
+    <details class="card code-card">
+        <summary class="card-header">
             <h2 class="card-title">Use it in code</h2>
             <span class="spacer"></span>
             <a href="/tokens.html" class="link small">Get an API token →</a>
-        </div>
+        </summary>
         <div class="card-body">
             <div class="stack-sm">
                 <p class="label">Node.js <span class="faint mono tiny">npm i unleash-client</span></p>
@@ -93,8 +153,9 @@ const unleash = initialize({
 });
 
 unleash.on("synchronized", () => {
-  if (unleash.isEnabled("{{name}}")) {
-    // new behaviour
+  const context = { userId: "42", properties: { country: "PL" } };
+  if (unleash.isEnabled("{{name}}", context)) {
+    const variant = unleash.getVariant("{{name}}", context);
   }
 });</pre>
             </div>
@@ -106,13 +167,15 @@ const unleash = new UnleashClient({
   url: "{{origin}}/api/frontend",
   clientKey: "&lt;frontend token&gt;",
   appName: "my-web-app",
+  context: { userId: "42", properties: { country: "PL" } },
 });
 
 await unleash.start();
-unleash.isEnabled("{{name}}");</pre>
+unleash.isEnabled("{{name}}");
+unleash.getVariant("{{name}}").payload;</pre>
             </div>
         </div>
-    </section>
+    </details>
 
     <section class="card" style="border-color: color-mix(in srgb, var(--danger) 30%, var(--border))">
         <div class="card-body" style="flex-direction: row; align-items: center; flex-wrap: wrap">

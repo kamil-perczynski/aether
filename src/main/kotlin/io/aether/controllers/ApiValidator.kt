@@ -4,6 +4,8 @@ import io.aether.api.dto.ApiTokenCreateDto
 import io.aether.api.dto.EnvironmentCreateDto
 import io.aether.api.dto.EnvironmentUpdateDto
 import io.aether.api.dto.FeatureCreateDto
+import io.aether.api.dto.StrategyWriteDto
+import io.aether.api.dto.VariantsWriteDto
 import io.github.ktor_batterypack.annotation.JsonValidator
 import io.github.ktor_batterypack.validation.ValidationParamType
 import io.github.ktor_batterypack.validation.ValidationResult
@@ -25,4 +27,10 @@ interface ApiValidator {
 
     @ValidationParamType(EnvironmentUpdateDto::class)
     fun validateEnvironmentUpdate(json: JsonNode): ValidationResult<JsonNode>
+
+    @ValidationParamType(StrategyWriteDto::class)
+    fun validateStrategyWrite(json: JsonNode): ValidationResult<JsonNode>
+
+    @ValidationParamType(VariantsWriteDto::class)
+    fun validateVariantsWrite(json: JsonNode): ValidationResult<JsonNode>
 }

@@ -4,7 +4,14 @@ import io.aether.AetherIT
 import io.aether.api.dto.ClientFeatureDto
 import io.aether.api.dto.ClientFeaturesDto
 import io.aether.api.dto.ClientStrategyDto
+import io.aether.api.dto.ConstraintDto
+import io.aether.api.dto.VariantDto
 import io.aether.domain.apiTokenCreate
+import io.aether.domain.constraint
+import io.aether.domain.feature.ConstraintOperator
+import io.aether.domain.feature.StrategyNames
+import io.aether.domain.strategyWrite
+import io.aether.domain.variantWrite
 import io.aether.domain.feature.FeatureService
 import io.aether.domain.featureCreate
 import io.aether.domain.token.ApiTokenService
@@ -59,11 +66,79 @@ class ClientApiControllerIT : AetherIT() {
                     stale = false,
                     impressionData = false,
                     project = "default",
-                    strategies = listOf(ClientStrategyDto(name = "default", parameters = emptyMap(), constraints = emptyList())),
+                    strategies = listOf(ClientStrategyDto(name = "default", parameters = emptyMap(), constraints = emptyList(), variants = emptyList())),
                     variants = emptyList(),
                 )
             )
             assertThat(features[prodOnly.name]!!.enabled).isFalse()
+        }
+    }
+
+    @Test
+    fun `should send strategies, constraints and variants of the token environment`() {
+        runTest {
+            // given a toggle on in development with a constrained rollout, a disabled strategy and variants
+            val feature = featureService.create(featureCreate())
+            featureService.setEnabled(feature.name, "development", true)
+            featureService.addStrategy(
+                feature.name,
+                "development",
+                strategyWrite(
+                    StrategyNames.FLEXIBLE_ROLLOUT,
+                    parameters = mapOf("rollout" to "40", "stickiness" to "userId"),
+                    constraints = listOf(constraint("appName", ConstraintOperator.IN, listOf("shop"), caseInsensitive = true)),
+                    variants = listOf(variantWrite("red")),
+                ),
+            )
+            featureService.addStrategy(feature.name, "development", strategyWrite(StrategyNames.DEFAULT, disabled = true))
+            featureService.setVariants(feature.name, "development", listOf(variantWrite("a", weight = 300), variantWrite("b")))
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
+
+            // when an SDK fetches the toggle
+            val response = anonymousHttpClient.get("/api/client/features/${feature.name}") {
+                header(HttpHeaders.Authorization, token.secret)
+            }
+
+            // then it gets the active strategy with its constraint and variants, and the toggle variants
+            assertThat(response.status).isEqualTo(HttpStatusCode.OK)
+            val body = response.body<ClientFeatureDto>()
+            assertThat(body.enabled).isTrue()
+            assertThat(body.strategies).containsExactly(
+                ClientStrategyDto(
+                    name = "flexibleRollout",
+                    parameters = mapOf("rollout" to "40", "stickiness" to "userId", "groupId" to feature.name),
+                    constraints = listOf(
+                        ConstraintDto(contextName = "appName", operator = "IN", propertyValues = listOf("shop"), inverted = false, caseInsensitive = true)
+                    ),
+                    variants = listOf(
+                        VariantDto(name = "red", weight = 1000, weightType = "variable", stickiness = "default", overrides = emptyList())
+                    ),
+                )
+            )
+            assertThat(body.variants.map { Triple(it.name, it.weight, it.weightType) }).containsExactly(
+                Triple("a", 300, "fix"),
+                Triple("b", 700, "variable"),
+            )
+        }
+    }
+
+    @Test
+    fun `should report a toggle with only disabled strategies as off`() {
+        runTest {
+            // given a toggle on in development whose only strategy is disabled
+            val feature = featureService.create(featureCreate())
+            featureService.setEnabled(feature.name, "development", true)
+            featureService.addStrategy(feature.name, "development", strategyWrite(StrategyNames.DEFAULT, disabled = true))
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
+
+            // when an SDK fetches it
+            val body = anonymousHttpClient.get("/api/client/features/${feature.name}") {
+                header(HttpHeaders.Authorization, token.secret)
+            }.body<ClientFeatureDto>()
+
+            // then it is off: nobody can match
+            assertThat(body.enabled).isFalse()
+            assertThat(body.strategies).isEmpty()
         }
     }
 

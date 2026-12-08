@@ -1,11 +1,12 @@
 package io.aether.domain.feature
 
-import io.aether.domain.environment.Environment
 import java.time.OffsetDateTime
 
 data class FeatureEnvironment(
     val environment: String,
     val enabled: Boolean,
+    val strategies: List<Strategy>,
+    val variants: List<Variant>,
 )
 
 data class Feature(
@@ -20,14 +21,18 @@ data class Feature(
     val lastModifiedAt: OffsetDateTime,
 ) {
     fun isEnabledIn(environment: String): Boolean {
-        return environments.any { it.environment == environment && it.enabled }
+        return stateIn(environment).enabled
     }
 
-    fun withEnabled(environment: Environment, enabled: Boolean, modifiedAt: OffsetDateTime): Feature {
+    // Environments without stored state, e.g. a token's environment unknown to an old toggle, count as off
+    fun stateIn(environment: String): FeatureEnvironment {
+        return environments.firstOrNull { it.environment == environment }
+            ?: FeatureEnvironment(environment, enabled = false, strategies = emptyList(), variants = emptyList())
+    }
+
+    fun withState(state: FeatureEnvironment, modifiedAt: OffsetDateTime): Feature {
         return copy(
-            environments = environments.map {
-                if (it.environment == environment.name) it.copy(enabled = enabled) else it
-            },
+            environments = environments.map { if (it.environment == state.environment) state else it },
             lastModifiedAt = modifiedAt,
         )
     }
