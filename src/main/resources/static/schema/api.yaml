@@ -295,17 +295,15 @@ components:
           pattern: "^(release|experiment|operational|kill-switch|permission)$"
     FeatureEnvironment:
       type: object
-      required: [name, type, enabled]
+      required: [name, enabled]
       properties:
         name:
-          type: string
-        type:
           type: string
         enabled:
           type: boolean
     Feature:
       type: object
-      required: [name, project, type, stale, impressionData, environments, createdAt]
+      required: [name, project, type, stale, impressionData, environments, createdAt, lastModifiedAt]
       properties:
         name:
           type: string
@@ -326,6 +324,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        lastModifiedAt:
+          type: string
+          format: date-time
+          description: Last change to the toggle, including switching it on or off
     FeatureList:
       type: object
       required: [environments, features]

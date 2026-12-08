@@ -48,7 +48,7 @@
             <div class="row">
                 <span class="badge">{{#typeLabel}}{{type}}{{/typeLabel}}</span>
                 <span class="badge">project: {{project}}</span>
-                <span class="faint small">Created {{#date}}{{createdAt}}{{/date}}</span>
+                <span class="faint small">Created {{#date}}{{createdAt}}{{/date}} · Modified {{#dateTime}}{{lastModifiedAt}}{{/dateTime}}</span>
             </div>
             {{#description}}<p class="muted" style="margin-top: 4px">{{description}}</p>{{/description}}
         </div>

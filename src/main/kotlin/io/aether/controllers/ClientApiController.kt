@@ -4,10 +4,9 @@ import io.aether.api.dto.ClientFeatureDto
 import io.aether.api.dto.ClientFeaturesDto
 import io.aether.api.dto.ClientFeaturesQueryDto
 import io.aether.api.dto.ClientStrategyDto
-import io.aether.domain.feature.Feature
-import io.aether.domain.feature.FeatureRepo
+import io.aether.domain.feature.EvaluatedFeature
+import io.aether.domain.feature.FeatureService
 import io.aether.domain.token.ApiTokenType
-import io.github.ktor_batterypack.core.exception.ResourceMissingException
 import io.github.ktor_batterypack.core.ktor.KtorController
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -24,12 +23,9 @@ import tools.jackson.databind.json.JsonMapper
 import java.security.MessageDigest
 import java.util.HexFormat
 
-/**
- * Unleash client API used by server-side SDKs.
- */
 @Singleton
 class ClientApiController(
-    private val featureRepo: FeatureRepo,
+    private val featureService: FeatureService,
     private val sdkAuth: SdkAuth,
     private val jsonMapper: JsonMapper,
 ) : KtorController {
@@ -41,7 +37,7 @@ class ClientApiController(
                 val body = jsonMapper.writeValueAsBytes(
                     ClientFeaturesDto(
                         version = 2,
-                        features = featureRepo.findAll().map { toClientDto(it, token.environment) },
+                        features = featureService.evaluateAll(token.environment).map(::toClientDto),
                         query = ClientFeaturesQueryDto(environment = token.environment),
                     )
                 )
@@ -58,12 +54,11 @@ class ClientApiController(
 
             get("/features/{featureName}") {
                 val token = sdkAuth.authenticate(call, ApiTokenType.CLIENT) ?: return@get
-                val name = call.parameters["featureName"]!!
-                val feature = featureRepo.find(name) ?: throw ResourceMissingException(Feature::class.java, name)
-                call.respond(toClientDto(feature, token.environment))
+                val feature = featureService.evaluate(call.parameters["featureName"]!!, token.environment)
+                call.respond(toClientDto(feature))
             }
 
-            // Registration and metrics are accepted so SDKs don't log errors; they aren't stored yet
+            // Accepted so SDKs don't log errors; registrations and metrics aren't stored yet
             post("/register") {
                 sdkAuth.authenticate(call, ApiTokenType.CLIENT) ?: return@post
                 call.respond(HttpStatusCode.Accepted)
@@ -77,15 +72,18 @@ class ClientApiController(
     }
 }
 
-/** Simple on/off toggles map to Unleash's built-in `default` strategy, which is on for everyone. */
-private fun toClientDto(feature: Feature, environment: String) = ClientFeatureDto(
-    name = feature.name,
-    description = feature.description,
-    type = feature.type,
-    enabled = feature.isEnabledIn(environment),
-    stale = feature.stale,
-    impressionData = feature.impressionData,
-    project = feature.project,
-    strategies = listOf(ClientStrategyDto(name = "default", parameters = emptyMap(), constraints = emptyList())),
-    variants = emptyList(),
-)
+private fun toClientDto(feature: EvaluatedFeature): ClientFeatureDto {
+    return ClientFeatureDto(
+        name = feature.name,
+        description = feature.description,
+        type = feature.type,
+        enabled = feature.enabled,
+        stale = feature.stale,
+        impressionData = feature.impressionData,
+        project = feature.project,
+        strategies = feature.strategies.map {
+            ClientStrategyDto(name = it.name, parameters = it.parameters, constraints = emptyList())
+        },
+        variants = feature.variants,
+    )
+}

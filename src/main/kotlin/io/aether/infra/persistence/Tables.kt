@@ -20,6 +20,7 @@ object FeaturesTable : Table("features") {
     val stale = bool("stale")
     val impressionData = bool("impression_data")
     val createdAt = timestampWithTimeZone("created_at")
+    val lastModifiedAt = timestampWithTimeZone("last_modified_at")
 
     override val primaryKey = PrimaryKey(name)
 }
@@ -28,7 +29,6 @@ object FeatureEnvironmentsTable : Table("feature_environments") {
     val featureName = varchar("feature_name", 100).references(FeaturesTable.name, onDelete = ReferenceOption.CASCADE)
     val environment = varchar("environment", 100).references(EnvironmentsTable.name, onDelete = ReferenceOption.CASCADE)
     val enabled = bool("enabled")
-    val updatedAt = timestampWithTimeZone("updated_at")
 
     override val primaryKey = PrimaryKey(featureName, environment)
 }

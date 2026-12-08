@@ -1,107 +1,110 @@
 package io.aether.infra.persistence
 
-import io.aether.domain.feature.Environment
 import io.aether.domain.feature.Feature
-import io.aether.domain.feature.FeatureCreate
 import io.aether.domain.feature.FeatureEnvironment
 import io.aether.domain.feature.FeatureRepo
+import io.github.ktor_batterypack.core.exception.ResourceMissingException
 import io.micrometer.core.annotation.Timed
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
-import org.jetbrains.exposed.v1.jdbc.insertIgnore
+import org.jetbrains.exposed.v1.jdbc.batchUpsert
+import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
-import org.jetbrains.exposed.v1.jdbc.upsert
+import org.jetbrains.exposed.v1.jdbc.update
 import org.koin.core.annotation.Singleton
-import java.time.OffsetDateTime
 
 @Singleton
 @Timed
-class ExposedFeatureRepo(private val database: Database) : FeatureRepo {
+class ExposedFeatureRepo : FeatureRepo {
 
-    override suspend fun findEnvironments(): List<Environment> = suspendTransaction(database) {
-        environments()
+    override fun findAll(): List<Feature> {
+        return findWhere(Op.TRUE)
     }
 
-    override suspend fun findEnvironment(name: String): Environment? = suspendTransaction(database) {
-        environments().find { it.name == name }
+    override fun find(name: String): Feature {
+        return tryFind(name) ?: throw ResourceMissingException(Feature::class.java, name)
     }
 
-    override suspend fun findAll(): List<Feature> = suspendTransaction(database) {
-        val rows = FeaturesTable.selectAll().orderBy(FeaturesTable.name, SortOrder.ASC).toList()
-        withEnvironments(rows)
+    override fun tryFind(name: String): Feature? {
+        return findWhere(FeaturesTable.name eq name).singleOrNull()
     }
 
-    override suspend fun find(name: String): Feature? = suspendTransaction(database) {
-        val rows = FeaturesTable.selectAll().where { FeaturesTable.name eq name }.toList()
-        withEnvironments(rows).singleOrNull()
-    }
-
-    override suspend fun create(feature: FeatureCreate): Feature? = suspendTransaction(database) {
-        val inserted = FeaturesTable.insertIgnore {
+    override fun create(feature: Feature): Feature {
+        FeaturesTable.insert {
             it[name] = feature.name
-            it[project] = "default"
+            it[project] = feature.project
             it[description] = feature.description
             it[type] = feature.type
-            it[stale] = false
-            it[impressionData] = false
-        }.insertedCount
-        if (inserted == 0) return@suspendTransaction null
-
-        val rows = FeaturesTable.selectAll().where { FeaturesTable.name eq feature.name }.toList()
-        withEnvironments(rows).single()
+            it[stale] = feature.stale
+            it[impressionData] = feature.impressionData
+            it[createdAt] = feature.createdAt
+            it[lastModifiedAt] = feature.lastModifiedAt
+        }
+        FeatureEnvironmentsTable.batchInsert(feature.environments) { state ->
+            this[FeatureEnvironmentsTable.featureName] = feature.name
+            this[FeatureEnvironmentsTable.environment] = state.environment
+            this[FeatureEnvironmentsTable.enabled] = state.enabled
+        }
+        return find(feature.name)
     }
 
-    override suspend fun delete(name: String): Boolean = suspendTransaction(database) {
-        FeaturesTable.deleteWhere { FeaturesTable.name eq name } > 0
+    override fun update(feature: Feature): Feature {
+        FeaturesTable.update({ FeaturesTable.name eq feature.name }) {
+            it[description] = feature.description
+            it[type] = feature.type
+            it[stale] = feature.stale
+            it[impressionData] = feature.impressionData
+            it[lastModifiedAt] = feature.lastModifiedAt
+        }
+        FeatureEnvironmentsTable.batchUpsert(feature.environments) { state ->
+            this[FeatureEnvironmentsTable.featureName] = feature.name
+            this[FeatureEnvironmentsTable.environment] = state.environment
+            this[FeatureEnvironmentsTable.enabled] = state.enabled
+        }
+        return find(feature.name)
     }
 
-    override suspend fun setEnabled(name: String, environment: String, enabled: Boolean): Boolean =
-        suspendTransaction(database) {
-            val featureExists = FeaturesTable.selectAll().where { FeaturesTable.name eq name }.any()
-            val environmentExists = EnvironmentsTable.selectAll().where { EnvironmentsTable.name eq environment }.any()
-            if (!featureExists || !environmentExists) return@suspendTransaction false
+    override fun delete(feature: Feature) {
+        FeaturesTable.deleteWhere { FeaturesTable.name eq feature.name }
+    }
 
-            FeatureEnvironmentsTable.upsert {
-                it[featureName] = name
-                it[this.environment] = environment
-                it[this.enabled] = enabled
-                it[updatedAt] = OffsetDateTime.now()
-            }
-            true
+    private fun findWhere(condition: Op<Boolean>): List<Feature> {
+        val featureRows = FeaturesTable.selectAll()
+            .where(condition)
+            .orderBy(FeaturesTable.name, SortOrder.ASC)
+            .toList()
+        if (featureRows.isEmpty()) {
+            return emptyList()
         }
 
-    // Called inside suspendTransaction; Exposed binds the current transaction to the coroutine
-    private fun environments(): List<Environment> =
-        EnvironmentsTable.selectAll()
+        val environments = EnvironmentsTable.selectAll()
             .orderBy(EnvironmentsTable.sortOrder, SortOrder.ASC)
-            .map { Environment(it[EnvironmentsTable.name], it[EnvironmentsTable.type], it[EnvironmentsTable.sortOrder]) }
-
-    /** Every toggle gets an entry per environment; environments without a row are off. */
-    private fun withEnvironments(featureRows: List<ResultRow>): List<Feature> {
-        if (featureRows.isEmpty()) return emptyList()
-
-        val environments = environments()
+            .map { it[EnvironmentsTable.name] }
         val enabled = FeatureEnvironmentsTable.selectAll()
             .where { FeatureEnvironmentsTable.enabled eq true }
             .map { it[FeatureEnvironmentsTable.featureName] to it[FeatureEnvironmentsTable.environment] }
             .toSet()
 
-        return featureRows.map { row ->
-            val name = row[FeaturesTable.name]
-            Feature(
-                name = name,
-                project = row[FeaturesTable.project],
-                description = row[FeaturesTable.description],
-                type = row[FeaturesTable.type],
-                stale = row[FeaturesTable.stale],
-                impressionData = row[FeaturesTable.impressionData],
-                environments = environments.map { FeatureEnvironment(it, (name to it.name) in enabled) },
-                createdAt = row[FeaturesTable.createdAt],
-            )
-        }
+        return featureRows.map { toFeature(it, environments, enabled) }
+    }
+
+    // Environments added after a toggle was created have no stored state; they count as off
+    private fun toFeature(row: ResultRow, environments: List<String>, enabled: Set<Pair<String, String>>): Feature {
+        val name = row[FeaturesTable.name]
+        return Feature(
+            name = name,
+            project = row[FeaturesTable.project],
+            description = row[FeaturesTable.description],
+            type = row[FeaturesTable.type],
+            stale = row[FeaturesTable.stale],
+            impressionData = row[FeaturesTable.impressionData],
+            environments = environments.map { FeatureEnvironment(it, (name to it) in enabled) },
+            createdAt = row[FeaturesTable.createdAt],
+            lastModifiedAt = row[FeaturesTable.lastModifiedAt],
+        )
     }
 }
