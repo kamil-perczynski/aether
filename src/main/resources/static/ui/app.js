@@ -30,7 +30,7 @@ const sharedTemplates = {
         '{{^groups.length}}<span class="badge badge-warning">No group yet: ask an admin for access</span>{{/groups.length}}</div>' +
         "</div>" +
         '{{#canClearCaches}}<button type="button" class="menu-item" onclick="clearCaches()">Clear caches</button>{{/canClearCaches}}' +
-        '<a class="danger" href="/auth/sign-out">Sign out</a>' +
+        '<a class="danger" href="/auth/sign-out" onclick="forgetMe()">Sign out</a>' +
         "</div>" +
         "{{/data}}" +
         "</details>"
@@ -322,34 +322,6 @@ document.addEventListener("htmx:afterRequest", function (event) {
         button.querySelectorAll(".spinner").forEach(function (spinner) {
             spinner.remove();
         });
-    });
-});
-
-htmx.onLoad(function (content) {
-    if (!content.querySelectorAll) {
-        return;
-    }
-    const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
-    content.querySelectorAll(".cmdk-trigger kbd").forEach(function (kbd) {
-        kbd.textContent = mac ? "⌘K" : "Ctrl K";
-    });
-    const permissionLinks = content.querySelectorAll("a[data-permission]");
-    if (permissionLinks.length) {
-        loadMe().then(function (me) {
-            permissionLinks.forEach(function (link) {
-                link.hidden = !hasPermission(me, link.dataset.permission);
-            });
-            content.querySelectorAll(".nav-admin").forEach(function (section) {
-                section.hidden = !section.querySelector("a[data-permission]:not([hidden])");
-            });
-        });
-    }
-    content.querySelectorAll("a[data-nav]").forEach(function (link) {
-        const href = link.getAttribute("href");
-        const path = window.location.pathname;
-        if (href === path || (href === "/" && path === "/index.html") || (link.dataset.nav && path.startsWith(link.dataset.nav))) {
-            link.classList.add("active");
-        }
     });
 });
 

@@ -1,3 +1,6 @@
+// Sidebar, rendered while the page parses so it is there on the first paint instead of popping in after a fetch
+
+const SIDEBAR_HTML = `
 <aside class="sidebar">
     <a href="/" class="brand">
         <svg class="brand-mark" viewBox="113 112 286 213" aria-hidden="true"><use href="/ui/img/logo-mark.svg#mark"/></svg>
@@ -56,6 +59,73 @@
             <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
             <span class="nav-button-label">Switch theme</span>
         </button>
-        <div hx-get="/api/me" hx-trigger="load" hx-ext="json-view" data-template="tpl-user-menu" data-prepare="me" hx-swap="outerHTML"></div>
+        <div class="user-menu-slot"></div>
     </div>
 </aside>
+`;
+
+const ME_STORAGE_KEY = "aether.me";
+
+// Called from an inline script where the sidebar belongs; the cached user lets the menu and admin links render at once
+function renderSidebar() {
+    const script = document.currentScript;
+    script.insertAdjacentHTML("beforebegin", SIDEBAR_HTML);
+    const sidebar = script.previousElementSibling;
+    const cached = cachedMe();
+    decorateSidebar(sidebar, cached);
+    loadMe().then(function (me) {
+        if (!me.id || JSON.stringify(me) === JSON.stringify(cached)) {
+            return;
+        }
+        storeMe(me);
+        decorateSidebar(sidebar, me);
+    });
+}
+
+function decorateSidebar(sidebar, me) {
+    const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+    sidebar.querySelectorAll(".cmdk-trigger kbd").forEach(function (kbd) {
+        kbd.textContent = mac ? "⌘K" : "Ctrl K";
+    });
+    const path = window.location.pathname;
+    sidebar.querySelectorAll("a[data-nav]").forEach(function (link) {
+        const href = link.getAttribute("href");
+        const active = href === path || (href === "/" && path === "/index.html") || (link.dataset.nav && path.startsWith(link.dataset.nav));
+        link.classList.toggle("active", Boolean(active));
+    });
+    if (!me) {
+        return;
+    }
+    sidebar.querySelectorAll("a[data-permission]").forEach(function (link) {
+        link.hidden = !hasPermission(me, link.dataset.permission);
+    });
+    sidebar.querySelectorAll(".nav-admin").forEach(function (section) {
+        section.hidden = !section.querySelector("a[data-permission]:not([hidden])");
+    });
+    sidebar.querySelector(".user-menu-slot").innerHTML = renderTemplate("tpl-user-menu", preparers.me(Object.assign({}, me)));
+}
+
+function cachedMe() {
+    try {
+        const stored = sessionStorage.getItem(ME_STORAGE_KEY);
+        return stored ? JSON.parse(stored) : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function storeMe(me) {
+    try {
+        sessionStorage.setItem(ME_STORAGE_KEY, JSON.stringify(me));
+    } catch (e) {
+        // Private windows may refuse storage; the sidebar then waits for /api/me on every page
+    }
+}
+
+function forgetMe() {
+    try {
+        sessionStorage.removeItem(ME_STORAGE_KEY);
+    } catch (e) {
+        // Nothing stored
+    }
+}
