@@ -1,60 +1,70 @@
 package io.aether.infra.persistence
 
 import io.aether.domain.token.ApiToken
-import io.aether.domain.token.ApiTokenCreate
 import io.aether.domain.token.ApiTokenRepo
 import io.aether.domain.token.ApiTokenType
+import io.github.ktor_batterypack.core.exception.ResourceMissingException
 import io.micrometer.core.annotation.Timed
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.koin.core.annotation.Singleton
 
 @Singleton
 @Timed
-class ExposedApiTokenRepo(private val database: Database) : ApiTokenRepo {
+class ExposedApiTokenRepo : ApiTokenRepo {
 
-    override suspend fun findAll(): List<ApiToken> = suspendTransaction(database) {
-        ApiTokensTable.selectAll()
+    override fun findAll(): List<ApiToken> {
+        return ApiTokensTable.selectAll()
             .orderBy(ApiTokensTable.id, SortOrder.DESC)
             .map(::toApiToken)
     }
 
-    override suspend fun findBySecret(secret: String): ApiToken? = suspendTransaction(database) {
-        ApiTokensTable.selectAll()
+    override fun find(id: Long): ApiToken {
+        return tryFind(id) ?: throw ResourceMissingException(ApiToken::class.java, id)
+    }
+
+    override fun tryFind(id: Long): ApiToken? {
+        return ApiTokensTable.selectAll()
+            .where { ApiTokensTable.id eq id }
+            .singleOrNull()
+            ?.let(::toApiToken)
+    }
+
+    override fun tryFindBySecret(secret: String): ApiToken? {
+        return ApiTokensTable.selectAll()
             .where { ApiTokensTable.secret eq secret }
             .singleOrNull()
             ?.let(::toApiToken)
     }
 
-    override suspend fun create(token: ApiTokenCreate): ApiToken = suspendTransaction(database) {
+    override fun create(token: ApiToken): ApiToken {
         val id = ApiTokensTable.insert {
             it[name] = token.name
             it[type] = token.type.name.lowercase()
             it[environment] = token.environment
-            it[secret] = ApiToken.generateSecret(token.environment)
+            it[secret] = token.secret
+            it[createdAt] = token.createdAt
         }[ApiTokensTable.id]
-        ApiTokensTable.selectAll()
-            .where { ApiTokensTable.id eq id }
-            .single()
-            .let(::toApiToken)
+        // Read back so timestamps carry the database's precision
+        return find(id)
     }
 
-    override suspend fun delete(id: Long): Boolean = suspendTransaction(database) {
-        ApiTokensTable.deleteWhere { ApiTokensTable.id eq id } > 0
+    override fun delete(token: ApiToken) {
+        ApiTokensTable.deleteWhere { ApiTokensTable.id eq token.id }
     }
 
-    private fun toApiToken(row: ResultRow) = ApiToken(
-        id = row[ApiTokensTable.id],
-        name = row[ApiTokensTable.name],
-        type = ApiTokenType.valueOf(row[ApiTokensTable.type].uppercase()),
-        environment = row[ApiTokensTable.environment],
-        secret = row[ApiTokensTable.secret],
-        createdAt = row[ApiTokensTable.createdAt],
-    )
+    private fun toApiToken(row: ResultRow): ApiToken {
+        return ApiToken(
+            id = row[ApiTokensTable.id],
+            name = row[ApiTokensTable.name],
+            type = ApiTokenType.valueOf(row[ApiTokensTable.type].uppercase()),
+            environment = row[ApiTokensTable.environment],
+            secret = row[ApiTokensTable.secret],
+            createdAt = row[ApiTokensTable.createdAt],
+        )
+    }
 }

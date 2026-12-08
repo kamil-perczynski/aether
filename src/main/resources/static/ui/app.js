@@ -34,6 +34,15 @@ const viewHelpers = {
             return new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
         };
     },
+    dateTime: function () {
+        return function (text, render) {
+            const value = render(text).trim();
+            if (!value) {
+                return "—";
+            }
+            return new Date(value).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+        };
+    },
     typeLabel: function () {
         return function (text, render) {
             const value = render(text).trim();

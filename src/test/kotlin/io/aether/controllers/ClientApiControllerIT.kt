@@ -1,7 +1,16 @@
 package io.aether.controllers
 
 import io.aether.AetherIT
+import io.aether.api.dto.ClientFeatureDto
+import io.aether.api.dto.ClientFeaturesDto
+import io.aether.api.dto.ClientStrategyDto
+import io.aether.domain.apiTokenCreate
+import io.aether.domain.feature.FeatureService
+import io.aether.domain.featureCreate
+import io.aether.domain.token.ApiTokenService
 import io.aether.domain.token.ApiTokenType
+import io.aether.domain.uniqueName
+import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -13,151 +22,168 @@ import io.ktor.http.contentType
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.koin.ktor.plugin.koin
 
-/**
- * The payloads asserted here are what Unleash server-side SDKs parse.
- */
 class ClientApiControllerIT : AetherIT() {
 
+    private val featureService: FeatureService = application.koin().get()
+    private val apiTokenService: ApiTokenService = application.koin().get()
+
     @Test
-    fun `should return toggles in Unleash client format for token environment`() = runTest {
-        // given toggles in different states and a development client token
-        val devOnly = createFeature(uniqueName("dev-only"), "development").name
-        val prodOnly = createFeature(uniqueName("prod-only"), "production").name
-        val token = createToken(ApiTokenType.CLIENT, "development")
+    fun `should return toggles in Unleash client format for token environment`() {
+        runTest {
+            // given toggles in different states and a development client token
+            val devOnly = featureService.create(featureCreate(description = "Dev only"))
+            featureService.setEnabled(devOnly.name, "development", true)
+            val prodOnly = featureService.create(featureCreate())
+            featureService.setEnabled(prodOnly.name, "production", true)
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
 
-        // when an SDK fetches toggles
-        val response = httpClient.get("/api/client/features") {
-            header(HttpHeaders.Authorization, token)
+            // when an SDK fetches toggles
+            val response = httpClient.get("/api/client/features") {
+                header(HttpHeaders.Authorization, token.secret)
+            }
+
+            // then toggles are evaluated for development with the default strategy
+            assertThat(response.status).isEqualTo(HttpStatusCode.OK)
+            val body = response.body<ClientFeaturesDto>()
+            assertThat(body.version).isEqualTo(2)
+            assertThat(body.query.environment).isEqualTo("development")
+            val features = body.features.associateBy { it.name }
+            assertThat(features[devOnly.name]).isEqualTo(
+                ClientFeatureDto(
+                    name = devOnly.name,
+                    description = "Dev only",
+                    type = "release",
+                    enabled = true,
+                    stale = false,
+                    impressionData = false,
+                    project = "default",
+                    strategies = listOf(ClientStrategyDto(name = "default", parameters = emptyMap(), constraints = emptyList())),
+                    variants = emptyList(),
+                )
+            )
+            assertThat(features[prodOnly.name]!!.enabled).isFalse()
         }
-
-        // then toggles are evaluated for development with the default strategy
-        assertThat(response.status).isEqualTo(HttpStatusCode.OK)
-        val body = json(response)
-        assertThat(body["version"].asInt()).isEqualTo(2)
-        assertThat(body["query"]["environment"].asString()).isEqualTo("development")
-        val features = body["features"].values().associateBy { it["name"].asString() }
-        assertThat(features[devOnly]!!["enabled"].asBoolean()).isTrue()
-        assertThat(features[prodOnly]!!["enabled"].asBoolean()).isFalse()
-
-        val feature = features.getValue(devOnly)
-        assertThat(feature["type"].asString()).isEqualTo("release")
-        assertThat(feature["project"].asString()).isEqualTo("default")
-        assertThat(feature["stale"].asBoolean()).isFalse()
-        assertThat(feature["impressionData"].asBoolean()).isFalse()
-        assertThat(feature["variants"].isArray).isTrue()
-        assertThat(feature["variants"].size()).isZero()
-        assertThat(feature["strategies"].size()).isEqualTo(1)
-        assertThat(feature["strategies"][0]["name"].asString()).isEqualTo("default")
-        assertThat(feature["strategies"][0]["parameters"].isObject).isTrue()
-        assertThat(feature["strategies"][0]["constraints"].isArray).isTrue()
     }
 
     @Test
-    fun `should accept bearer prefixed token`() = runTest {
-        // given a client token
-        val token = createToken(ApiTokenType.CLIENT, "development")
+    fun `should accept bearer prefixed token`() {
+        runTest {
+            // given a client token
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
 
-        // when it is sent with a Bearer prefix
-        val response = httpClient.get("/api/client/features") {
-            header(HttpHeaders.Authorization, "Bearer $token")
+            // when it is sent with a Bearer prefix
+            val response = httpClient.get("/api/client/features") {
+                header(HttpHeaders.Authorization, "Bearer ${token.secret}")
+            }
+
+            // then it is accepted
+            assertThat(response.status).isEqualTo(HttpStatusCode.OK)
         }
-
-        // then it is accepted
-        assertThat(response.status).isEqualTo(HttpStatusCode.OK)
     }
 
     @Test
-    fun `should return 304 when toggles did not change and new ETag after a change`() = runTest {
-        // given a toggle and the current ETag
-        val name = createFeature(uniqueName("dark-mode")).name
-        val token = createToken(ApiTokenType.CLIENT, "development")
-        val first = httpClient.get("/api/client/features") { header(HttpHeaders.Authorization, token) }
-        val etag = first.headers[HttpHeaders.ETag]
-        assertThat(etag).isNotBlank()
+    fun `should return 304 when toggles did not change and new ETag after a change`() {
+        runTest {
+            // given a toggle and the current ETag
+            val feature = featureService.create(featureCreate())
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
+            val first = httpClient.get("/api/client/features") { header(HttpHeaders.Authorization, token.secret) }
+            val etag = first.headers[HttpHeaders.ETag]
+            assertThat(etag).isNotBlank()
 
-        // when polling with the same ETag
-        val unchanged = httpClient.get("/api/client/features") {
-            header(HttpHeaders.Authorization, token)
-            header(HttpHeaders.IfNoneMatch, etag)
+            // when polling with the same ETag
+            val unchanged = httpClient.get("/api/client/features") {
+                header(HttpHeaders.Authorization, token.secret)
+                header(HttpHeaders.IfNoneMatch, etag)
+            }
+
+            // then nothing is sent
+            assertThat(unchanged.status).isEqualTo(HttpStatusCode.NotModified)
+
+            // when the toggle is turned on and the SDK polls again
+            featureService.setEnabled(feature.name, "development", true)
+            val changed = httpClient.get("/api/client/features") {
+                header(HttpHeaders.Authorization, token.secret)
+                header(HttpHeaders.IfNoneMatch, etag)
+            }
+
+            // then the new state arrives with a new ETag
+            assertThat(changed.status).isEqualTo(HttpStatusCode.OK)
+            assertThat(changed.headers[HttpHeaders.ETag]).isNotEqualTo(etag)
+            assertThat(changed.body<ClientFeaturesDto>().features.single { it.name == feature.name }.enabled).isTrue()
         }
-
-        // then nothing is sent
-        assertThat(unchanged.status).isEqualTo(HttpStatusCode.NotModified)
-
-        // when the toggle is turned on and the SDK polls again
-        featureRepo.setEnabled(name, "development", true)
-        val changed = httpClient.get("/api/client/features") {
-            header(HttpHeaders.Authorization, token)
-            header(HttpHeaders.IfNoneMatch, etag)
-        }
-
-        // then the new state arrives with a new ETag
-        assertThat(changed.status).isEqualTo(HttpStatusCode.OK)
-        assertThat(changed.headers[HttpHeaders.ETag]).isNotEqualTo(etag)
-        val feature = json(changed)["features"].values().single { it["name"].asString() == name }
-        assertThat(feature["enabled"].asBoolean()).isTrue()
     }
 
     @Test
-    fun `should return 401 without a valid client token`() = runTest {
-        // given a frontend token
-        val frontendToken = createToken(ApiTokenType.FRONTEND, "development")
+    fun `should return 401 without a valid client token`() {
+        runTest {
+            // given a frontend token
+            val frontendToken = apiTokenService.create(apiTokenCreate(ApiTokenType.FRONTEND, "development"))
 
-        // when calling without a token, with an unknown token, and with a frontend token
-        val missing = httpClient.get("/api/client/features")
-        val unknown = httpClient.get("/api/client/features") {
-            header(HttpHeaders.Authorization, "*:development.${uniqueName("unknown")}")
+            // when calling without a token, with an unknown token, and with a frontend token
+            val missing = httpClient.get("/api/client/features")
+            val unknown = httpClient.get("/api/client/features") {
+                header(HttpHeaders.Authorization, "*:development.${uniqueName("unknown")}")
+            }
+            val wrongType = httpClient.get("/api/client/features") {
+                header(HttpHeaders.Authorization, frontendToken.secret)
+            }
+
+            // then all are rejected
+            assertThat(missing.status).isEqualTo(HttpStatusCode.Unauthorized)
+            assertThat(unknown.status).isEqualTo(HttpStatusCode.Unauthorized)
+            assertThat(wrongType.status).isEqualTo(HttpStatusCode.Unauthorized)
         }
-        val wrongType = httpClient.get("/api/client/features") { header(HttpHeaders.Authorization, frontendToken) }
-
-        // then all are rejected
-        assertThat(missing.status).isEqualTo(HttpStatusCode.Unauthorized)
-        assertThat(unknown.status).isEqualTo(HttpStatusCode.Unauthorized)
-        assertThat(wrongType.status).isEqualTo(HttpStatusCode.Unauthorized)
     }
 
     @Test
-    fun `should return single toggle`() = runTest {
-        // given a toggle on in production and a production token
-        val name = createFeature(uniqueName("dark-mode"), "production").name
-        val token = createToken(ApiTokenType.CLIENT, "production")
+    fun `should return single toggle`() {
+        runTest {
+            // given a toggle on in production and a production token
+            val feature = featureService.create(featureCreate())
+            featureService.setEnabled(feature.name, "production", true)
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "production"))
 
-        // when an SDK fetches it by name, and a toggle that was never created
-        val response = httpClient.get("/api/client/features/$name") {
-            header(HttpHeaders.Authorization, token)
-        }
-        val missing = httpClient.get("/api/client/features/${uniqueName("missing")}") {
-            header(HttpHeaders.Authorization, token)
-        }
+            // when an SDK fetches it by name, and a toggle that was never created
+            val response = httpClient.get("/api/client/features/${feature.name}") {
+                header(HttpHeaders.Authorization, token.secret)
+            }
+            val missing = httpClient.get("/api/client/features/${uniqueName("missing")}") {
+                header(HttpHeaders.Authorization, token.secret)
+            }
 
-        // then it is enabled, and unknown toggles are 404
-        assertThat(response.status).isEqualTo(HttpStatusCode.OK)
-        assertThat(json(response)["enabled"].asBoolean()).isTrue()
-        assertThat(missing.status).isEqualTo(HttpStatusCode.NotFound)
+            // then it is enabled, and unknown toggles are 404
+            assertThat(response.status).isEqualTo(HttpStatusCode.OK)
+            assertThat(response.body<ClientFeatureDto>().enabled).isTrue()
+            assertThat(missing.status).isEqualTo(HttpStatusCode.NotFound)
+        }
     }
 
     @Test
-    fun `should accept SDK registration and metrics`() = runTest {
-        // given a client token
-        val token = createToken(ApiTokenType.CLIENT, "development")
+    fun `should accept SDK registration and metrics`() {
+        runTest {
+            // given a client token
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
 
-        // when an SDK registers and sends metrics
-        val register = httpClient.post("/api/client/register") {
-            header(HttpHeaders.Authorization, token)
-            contentType(ContentType.Application.Json)
-            setBody("""{"appName":"test","instanceId":"1","strategies":["default"],"started":"2026-12-08T00:00:00Z","interval":15000}""")
-        }
-        val metrics = httpClient.post("/api/client/metrics") {
-            header(HttpHeaders.Authorization, token)
-            contentType(ContentType.Application.Json)
-            setBody("""{"appName":"test","instanceId":"1","bucket":{"start":"2026-12-08T00:00:00Z","stop":"2026-12-08T00:01:00Z","toggles":{}}}""")
-        }
-        val anonymous = httpClient.post("/api/client/metrics")
+            // when an SDK registers and sends metrics
+            val register = httpClient.post("/api/client/register") {
+                header(HttpHeaders.Authorization, token.secret)
+                contentType(ContentType.Application.Json)
+                setBody("""{"appName":"test","instanceId":"1","strategies":["default"],"started":"2026-12-08T00:00:00Z","interval":15000}""")
+            }
+            val metrics = httpClient.post("/api/client/metrics") {
+                header(HttpHeaders.Authorization, token.secret)
+                contentType(ContentType.Application.Json)
+                setBody("""{"appName":"test","instanceId":"1","bucket":{"start":"2026-12-08T00:00:00Z","stop":"2026-12-08T00:01:00Z","toggles":{}}}""")
+            }
+            val anonymous = httpClient.post("/api/client/metrics")
 
-        // then both are accepted, anonymous calls are not
-        assertThat(register.status).isEqualTo(HttpStatusCode.Accepted)
-        assertThat(metrics.status).isEqualTo(HttpStatusCode.Accepted)
-        assertThat(anonymous.status).isEqualTo(HttpStatusCode.Unauthorized)
+            // then both are accepted, anonymous calls are not
+            assertThat(register.status).isEqualTo(HttpStatusCode.Accepted)
+            assertThat(metrics.status).isEqualTo(HttpStatusCode.Accepted)
+            assertThat(anonymous.status).isEqualTo(HttpStatusCode.Unauthorized)
+        }
     }
 }

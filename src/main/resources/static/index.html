@@ -113,7 +113,7 @@
             </div>
         </td>
         <td><span class="badge">{{#typeLabel}}{{type}}{{/typeLabel}}</span></td>
-        <td class="muted small">{{#date}}{{createdAt}}{{/date}}</td>
+        <td class="muted small">{{#dateTime}}{{lastModifiedAt}}{{/dateTime}}</td>
         {{#environments}}
         <td class="env-col">
             <button type="button" class="switch" role="switch" aria-checked="{{enabled}}" aria-label="{{name}}"
@@ -141,7 +141,7 @@
                 <tr>
                     <th>Name</th>
                     <th>Type</th>
-                    <th>Created</th>
+                    <th>Last modified</th>
                     {{#environments}}<th class="env-col">{{name}}</th>{{/environments}}
                 </tr>
                 </thead>
