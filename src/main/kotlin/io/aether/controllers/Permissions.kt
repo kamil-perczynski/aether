@@ -10,6 +10,7 @@ const val API_TOKEN_READ = "api-token:read"
 const val API_TOKEN_WRITE = "api-token:write"
 const val AUDIT_READ = "audit:read"
 const val FEATURE_EXPORT = "feature:export"
+const val PERMISSION_READ = "permission:read"
 
 /** All environments; `feature:import:<environment>` grants a single one. */
 const val FEATURE_IMPORT = "feature:import"

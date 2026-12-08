@@ -7,6 +7,7 @@ import io.aether.api.dto.FeatureCreateDto
 import io.aether.api.dto.ExportRequestDto
 import io.aether.api.dto.FeatureUpdateDto
 import io.aether.api.dto.ImportRequestDto
+import io.aether.api.dto.PermissionsRequestDto
 import io.aether.api.dto.PlaygroundRequestDto
 import io.aether.api.dto.StrategyWriteDto
 import io.aether.api.dto.VariantsWriteDto
@@ -31,6 +32,9 @@ interface ApiValidator {
 
     @ValidationParamType(ImportRequestDto::class)
     fun validateImportRequest(json: JsonNode): ValidationResult<JsonNode>
+
+    @ValidationParamType(PermissionsRequestDto::class)
+    fun validatePermissionsRequest(json: JsonNode): ValidationResult<JsonNode>
 
     @ValidationParamType(ApiTokenCreateDto::class)
     fun validateApiTokenCreate(json: JsonNode): ValidationResult<JsonNode>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="124.45 339.75 66 66">
+  <title>Aether</title>
+  <!-- The "A" of logo-text.svg with its accent lines, plus a counter bar and an underline in the same style;
+       colored like the logo for light and dark browser themes -->
+  <style>
+    .fg { fill: #09090b; }
+    .accent { fill: #65a30d; }
+    @media (prefers-color-scheme: dark) {
+      .fg { fill: #fafafa; }
+      .accent { fill: #d1fb1d; }
+    }
+  </style>
+  <path class="fg" d="m163.8 343.5h-11.99l-18.62 51.55h11.23l3.956-11.58h18.68l4.131 11.58h11.05l-18.44-51.55zm-12.97 31.36 6.924-20.19 7.04 20.19h-13.96z"/>
+  <path class="accent" d="m133 397.6-0.3491 1.571h11.23l0.3491-1.571h-11.23z"/>
+  <path class="accent" d="m149.2 386.1-0.4655 1.687h17.57l-0.4655-1.687h-16.64z"/>
+  <path class="accent" d="m171.5 397.6 0.4073 1.571h11l-0.4655-1.571h-10.94z"/>
+  <path class="accent" d="m154.1 369.3h7.3l1.1 3.1h-9.5z"/>
+  <path class="accent" d="m132.3 400.8h50.3l-0.4 1.2h-49.5z"/>
+</svg>

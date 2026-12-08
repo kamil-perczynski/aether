@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   version: 0.0.1
-  title: aether API
+  title: Aether API
   description: |
     Feature toggles. `/api/client/*` and `/api/frontend/*` follow the Unleash API so Unleash SDKs work unchanged;
     they authenticate with an API token sent as the raw `Authorization` header value.
@@ -451,6 +451,24 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /api/admin/permissions/evaluate:
+    post:
+      tags: [Admin]
+      operationId: evaluatePermissions
+      summary: What a set of OIDC groups may do, per environment (needs permission:read)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PermissionsRequest"
+      responses:
+        "200":
+          description: Granted permissions and the resulting allowed actions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PermissionsMatrix"
   /api/admin/api-tokens:
     get:
       tags: [Admin]
@@ -1610,3 +1628,97 @@ components:
           type: string
         title:
           type: string
+    PermissionsRequest:
+      type: object
+      required: [groups]
+      properties:
+        groups:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 200
+    PermissionsMatrix:
+      type: object
+      required: [groups, configuredGroups, permissions, environments, environmentActions, globalActions]
+      properties:
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupGrant"
+        configuredGroups:
+          type: array
+          description: Every group the configuration knows
+          items:
+            type: string
+        permissions:
+          type: array
+          description: Union of the groups' permissions
+          items:
+            type: string
+        environments:
+          type: array
+          items:
+            type: string
+        environmentActions:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnvironmentAction"
+        globalActions:
+          type: array
+          items:
+            $ref: "#/components/schemas/GlobalAction"
+    GroupGrant:
+      type: object
+      required: [name, configured, permissions]
+      properties:
+        name:
+          type: string
+        configured:
+          type: boolean
+          description: False for groups the configuration doesn't know; they grant nothing
+        permissions:
+          type: array
+          items:
+            type: string
+    EnvironmentAction:
+      type: object
+      required: [id, label, cells]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        cells:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActionCell"
+    GlobalAction:
+      type: object
+      required: [id, label, cell]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        cell:
+          $ref: "#/components/schemas/ActionCell"
+    ActionCell:
+      type: object
+      required: [allowed, requires, viaGroups]
+      properties:
+        environment:
+          type: string
+        allowed:
+          type: boolean
+        requires:
+          type: string
+          description: The permission that would allow it, e.g. feature:write or feature:write:production
+        via:
+          type: string
+          description: The granted permission that allows it
+        viaGroups:
+          type: array
+          description: The given groups that grant that permission
+          items:
+            type: string

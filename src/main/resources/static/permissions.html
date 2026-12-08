@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Permissions · Aether</title>
+    <link rel="icon" href="/ui/img/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="/ui/app.css">
+    <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/mustache@4.2.0/mustache.min.js" integrity="sha384-WASZCYHGuIg0bwkJEH65mhmbKS1x4/VKI2bzElPKmL5B3e0UaH45nIdqOm+BUuRA" crossorigin="anonymous"></script>
+    <script src="/ui/app.js"></script>
+    <script src="/ui/permissions.js"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.14.9/dist/cdn.min.js" integrity="sha384-9Ax3MmS9AClxJyd5/zafcXXjxmwFhZCdsT6HJoJjarvCaAkJlk5QDzjLJm+Wdx5F" crossorigin="anonymous"></script>
+</head>
+<body>
+<div class="sidebar-placeholder" hx-get="/ui/nav.html" hx-trigger="load" hx-swap="outerHTML"></div>
+
+<main class="page" x-data="permissionsPlayground" x-cloak>
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Permissions</h1>
+            <p class="page-subtitle">What someone in these OIDC groups may do, with the rules the API enforces.</p>
+        </div>
+    </div>
+
+    <section class="card">
+        <div class="card-body">
+            <label class="field">
+                <span class="label">Groups <span class="info" tabindex="0" data-tip="Comma separated, as in the token's cognito:groups claim. Defaults to yours.">?</span></span>
+                <div class="input-group">
+                    <input class="input mono" x-model="groupsText" @input.debounce.250ms="evaluate()" placeholder="readers, developers" aria-label="Groups">
+                    <button type="button" class="btn" @click="useMine()" :disabled="!myGroups">Use my groups</button>
+                </div>
+            </label>
+            <div class="perm-groups" x-show="matrix">
+                <span class="faint small">Configured:</span>
+                <template x-for="group in matrix ? matrix.configuredGroups : []" :key="group">
+                    <button type="button" class="chip-toggle mono" :class="{ on: selected().includes(group) }" @click="toggleGroup(group)" x-text="group"></button>
+                </template>
+            </div>
+            <template x-for="group in unknownGroups()" :key="group">
+                <div class="alert alert-warning"><div class="alert-body"><p><span class="mono" x-text="group"></span> isn't configured, so it grants nothing.</p></div></div>
+            </template>
+            <div class="alert alert-danger" x-show="error"><div class="alert-body"><p x-text="error"></p></div></div>
+        </div>
+    </section>
+
+    <template x-if="matrix">
+        <div class="stack">
+            <div class="perm-environments">
+                <template x-for="environment in matrix.environments" :key="environment">
+                    <section class="card">
+                        <div class="card-header">
+                            <h2 class="card-title mono" x-text="environment"></h2>
+                            <span class="spacer"></span>
+                            <span class="badge" :class="allowedCount(environment) ? 'badge-success' : ''"
+                                  x-text="allowedCount(environment) + ' of ' + matrix.environmentActions.length + ' allowed'"></span>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="table perm-matrix">
+                                <tbody>
+                                <template x-for="action in matrix.environmentActions" :key="action.id">
+                                    <tr>
+                                        <td x-text="action.label"></td>
+                                        <td class="perm-cell" :class="cellFor(action, environment).allowed ? 'allowed' : 'denied'" :title="explain(cellFor(action, environment))">
+                                            <span class="perm-mark" x-text="cellFor(action, environment).allowed ? '✓' : '✗'"></span>
+                                            <span class="perm-via mono" x-text="describe(cellFor(action, environment))"></span>
+                                        </td>
+                                    </tr>
+                                </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </template>
+            </div>
+
+            <section class="card">
+                <div class="card-header"><h2 class="card-title">Everywhere</h2></div>
+                <div class="table-wrap">
+                    <table class="table perm-matrix">
+                        <tbody>
+                        <template x-for="action in matrix.globalActions" :key="action.id">
+                            <tr>
+                                <td x-text="action.label"></td>
+                                <td class="perm-cell" :class="action.cell.allowed ? 'allowed' : 'denied'" :title="explain(action.cell)">
+                                    <span class="perm-mark" x-text="action.cell.allowed ? '✓' : '✗'"></span>
+                                    <span class="perm-via mono" x-text="describe(action.cell)"></span>
+                                </td>
+                            </tr>
+                        </template>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </template>
+</main>
+</body>
+</html>
