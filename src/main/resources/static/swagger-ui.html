@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>aether API</title>
+    <link rel="stylesheet" href="webjars/swagger-ui/swagger-ui.css"/>
+    <link rel="stylesheet" href="webjars/swagger-ui/index.css"/>
+</head>
+<body>
+<div id="swagger-ui"></div>
+<script src="webjars/swagger-ui/swagger-ui-bundle.js"></script>
+<script src="webjars/swagger-ui/swagger-ui-standalone-preset.js"></script>
+<script>
+    window.onload = function () {
+        window.ui = SwaggerUIBundle({
+            urls: [{ url: "schema/api.yaml", name: "aether API" }],
+            validatorUrl: null,
+            defaultModelsExpandDepth: 0,
+            docExpansion: "list",
+            displayRequestDuration: true,
+            deepLinking: true,
+            persistAuthorization: true,
+            dom_id: "#swagger-ui",
+            presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+            plugins: [SwaggerUIBundle.plugins.DownloadUrl],
+            layout: "StandaloneLayout"
+        });
+    };
+</script>
+</body>
+</html>

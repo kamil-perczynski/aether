@@ -1,0 +1,6 @@
+$schema: ../../../build/generated/ksp/main/resources/META-INF/config-schema.yaml
+
+# Dev-only settings, loaded by the default "local" profile. Never use these values in production.
+auth:
+  secret: local-dev-secret-change-me-0123456789abcdef
+  devTokens: true
