@@ -147,6 +147,31 @@ class FeatureService(
         }
     }
 
+    suspend fun playground(query: PlaygroundQuery): List<PlaygroundResult> {
+        log.debug("Evaluating playground for environments {} and features {}", query.environments, query.features)
+        return transactions.inTransaction {
+            val environments = if (query.environments.isEmpty()) {
+                environmentRepo.findAll().map { it.name }
+            } else {
+                query.environments.distinct().map { environmentRepo.find(it).name }
+            }
+            val features = if (query.features.isEmpty()) {
+                featureRepo.findAll()
+            } else {
+                query.features.distinct().map { featureRepo.find(it) }
+            }
+            features.map { feature ->
+                PlaygroundResult(
+                    feature = feature,
+                    environments = environments.map { environment ->
+                        val context = query.context.copy(environment = environment)
+                        EnvironmentEvaluation(environment, featureEvaluator.evaluate(feature.name, feature.stateIn(environment), context))
+                    },
+                )
+            }
+        }
+    }
+
     private fun evaluate(feature: Feature, environment: String, context: EvaluationContext): EvaluatedFeature {
         val evaluation = featureEvaluator.evaluate(feature.name, feature.stateIn(environment), context)
         return EvaluatedFeature(
