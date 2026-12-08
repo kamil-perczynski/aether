@@ -37,7 +37,14 @@ Unleash Java SDK over real HTTP.
 
 ## What's there
 
-- Simple on/off toggles, switched per environment (`development`, `production`).
+- Toggles switched on and off per environment (`development`, `production`).
+- Activation strategies per environment, as in Unleash: `flexibleRollout` (gradual rollout with stickiness and
+  group), `default` (everyone), `userWithId`, `remoteAddress` (IPs and CIDR ranges) and `applicationHostname`. Each
+  can have constraints (`IN`, `NOT_IN`, `STR_*`, `NUM_*`, `DATE_*`, `SEMVER_*`, inverted, case-insensitive) and its
+  own variants, and can be made inactive. A toggle is on when any active strategy matches; with no strategies it is
+  on for everyone. Segments and custom strategies aren't supported.
+- Variants per environment: fixed or evenly split weights (out of 1000, like Unleash), stickiness, `string`/`json`/
+  `csv`/`number` payloads and overrides that pin contexts to a variant. Variants of the matching strategy win.
 - API tokens (`client` for server SDKs, `frontend` for browser/mobile SDKs), each scoped to one environment.
   Format matches Unleash: `*:<environment>.<random>`.
 - Environments: create, change type and order, delete. New environments start with every toggle off. Names are
@@ -54,8 +61,12 @@ Unleash Java SDK over real HTTP.
 | `POST /api/client/register`, `POST /api/client/metrics` (accepted, not stored) | server SDKs |
 | `GET\|POST /api/frontend`, `POST /api/frontend/client/{register,metrics}` (CORS enabled) | frontend SDKs |
 
-Tokens go in the raw `Authorization` header, as Unleash SDKs send them. Toggles are served with the built-in
-`default` strategy, so an enabled toggle is on for everyone.
+Tokens go in the raw `Authorization` header, as Unleash SDKs send them. Server SDKs get the strategies,
+constraints and variants and evaluate them; a toggle without strategies is sent with the built-in `default`
+strategy. The frontend API evaluates for the SDK: the context comes from query parameters (`userId`, `sessionId`,
+`remoteAddress`, `appName`, `currentTime`, `properties[name]=value`) or a POST body `{"context": {...}}`, and the
+remote address defaults to the caller's IP. Evaluation uses the SDKs' MurmurHash3 bucketing, so a user gets the same
+answer from both; `UnleashSdkE2E` checks that against the Unleash Java SDK.
 
 ```js
 import { initialize } from "unleash-client";
@@ -70,7 +81,9 @@ unleash.on("synchronized", () => unleash.isEnabled("checkout.new-flow"));
 
 ## Admin API
 
-`/api/admin/features`, `/api/admin/features/{name}/environments/{env}/on|off`, `/api/admin/api-tokens`,
+`/api/admin/features`, `/api/admin/features/{name}/environments/{env}/on|off`,
+`/api/admin/features/{name}/environments/{env}/strategies[/{id}]`, `/api/admin/features/{name}/environments/{env}/variants`,
+`/api/admin/api-tokens`,
 `/api/admin/environments`, `/api/me`. See `/swagger-ui.html` (spec: `src/main/resources/static/schema/api.yaml`).
 
 ## Sign-in

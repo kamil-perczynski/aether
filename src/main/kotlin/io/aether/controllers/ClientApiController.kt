@@ -4,7 +4,7 @@ import io.aether.api.dto.ClientFeatureDto
 import io.aether.api.dto.ClientFeaturesDto
 import io.aether.api.dto.ClientFeaturesQueryDto
 import io.aether.api.dto.ClientStrategyDto
-import io.aether.domain.feature.EvaluatedFeature
+import io.aether.domain.feature.ClientFeature
 import io.aether.domain.feature.FeatureService
 import io.aether.domain.token.ApiTokenType
 import io.github.ktor_batterypack.core.ktor.KtorController
@@ -37,7 +37,7 @@ class ClientApiController(
                 val body = jsonMapper.writeValueAsBytes(
                     ClientFeaturesDto(
                         version = 2,
-                        features = featureService.evaluateAll(token.environment).map(::toClientDto),
+                        features = featureService.clientFeatures(token.environment).map(::toClientDto),
                         query = ClientFeaturesQueryDto(environment = token.environment),
                     )
                 )
@@ -54,7 +54,7 @@ class ClientApiController(
 
             get("/features/{featureName}") {
                 val token = sdkAuth.authenticate(call, ApiTokenType.CLIENT) ?: return@get
-                val feature = featureService.evaluate(call.parameters["featureName"]!!, token.environment)
+                val feature = featureService.clientFeature(call.parameters["featureName"]!!, token.environment)
                 call.respond(toClientDto(feature))
             }
 
@@ -72,7 +72,7 @@ class ClientApiController(
     }
 }
 
-private fun toClientDto(feature: EvaluatedFeature): ClientFeatureDto {
+private fun toClientDto(feature: ClientFeature): ClientFeatureDto {
     return ClientFeatureDto(
         name = feature.name,
         description = feature.description,
@@ -82,8 +82,13 @@ private fun toClientDto(feature: EvaluatedFeature): ClientFeatureDto {
         impressionData = feature.impressionData,
         project = feature.project,
         strategies = feature.strategies.map {
-            ClientStrategyDto(name = it.name, parameters = it.parameters, constraints = emptyList())
+            ClientStrategyDto(
+                name = it.name,
+                parameters = it.parameters,
+                constraints = it.constraints.map(::toConstraintDto),
+                variants = it.variants.map(::toVariantDto),
+            )
         },
-        variants = feature.variants,
+        variants = feature.variants.map(::toVariantDto),
     )
 }

@@ -177,6 +177,100 @@ paths:
               schema:
                 $ref: "#/components/schemas/Feature"
         "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/features/{featureName}/environments/{environment}/strategies:
+    post:
+      tags: [Admin]
+      operationId: addStrategy
+      summary: Add an activation strategy to a toggle in an environment
+      description: |
+        Strategies are checked in order; the toggle is on for a context when any active strategy matches it.
+        A toggle without strategies is on for everyone while enabled.
+      parameters:
+        - $ref: "#/components/parameters/FeatureName"
+        - $ref: "#/components/parameters/EnvironmentName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StrategyWrite"
+      responses:
+        "201":
+          description: Updated toggle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/admin/features/{featureName}/environments/{environment}/strategies/{strategyId}:
+    parameters:
+      - $ref: "#/components/parameters/FeatureName"
+      - $ref: "#/components/parameters/EnvironmentName"
+      - name: strategyId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Admin]
+      operationId: updateStrategy
+      summary: Replace an activation strategy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StrategyWrite"
+      responses:
+        "200":
+          description: Updated toggle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [Admin]
+      operationId: deleteStrategy
+      summary: Remove an activation strategy
+      responses:
+        "200":
+          description: Updated toggle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/features/{featureName}/environments/{environment}/variants:
+    put:
+      tags: [Admin]
+      operationId: setVariants
+      summary: Replace the variants of a toggle in an environment
+      description: Used when the matching strategy has no variants of its own.
+      parameters:
+        - $ref: "#/components/parameters/FeatureName"
+        - $ref: "#/components/parameters/EnvironmentName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VariantsWrite"
+      responses:
+        "200":
+          description: Updated toggle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /api/admin/api-tokens:
     get:
       tags: [Admin]
@@ -296,9 +390,38 @@ paths:
     get:
       tags: [Frontend (Unleash)]
       operationId: getFrontendToggles
-      summary: Enabled toggles for frontend SDKs (requires a frontend token)
+      summary: Toggles enabled for a context, evaluated by Aether (requires a frontend token)
+      description: |
+        The context comes from query parameters: userId, sessionId, remoteAddress, appName, currentTime,
+        and custom fields as properties[name]=value. The remote address defaults to the caller's IP.
       security:
         - ApiToken: []
+      parameters:
+        - { name: userId, in: query, schema: { type: string } }
+        - { name: sessionId, in: query, schema: { type: string } }
+        - { name: remoteAddress, in: query, schema: { type: string } }
+        - { name: appName, in: query, schema: { type: string } }
+        - { name: currentTime, in: query, schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: Toggles enabled for the context in the token's environment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FrontendToggles"
+        "401":
+          description: Missing or invalid token
+    post:
+      tags: [Frontend (Unleash)]
+      operationId: evaluateFrontendToggles
+      summary: Same as GET, with the context in the body
+      security:
+        - ApiToken: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FrontendContextRequest"
       responses:
         "200":
           description: Toggles enabled in the token's environment
@@ -416,12 +539,164 @@ components:
           pattern: "^(release|experiment|operational|kill-switch|permission)$"
     FeatureEnvironment:
       type: object
-      required: [name, enabled]
+      required: [name, enabled, strategies, variants]
       properties:
         name:
           type: string
         enabled:
           type: boolean
+        strategies:
+          type: array
+          description: Activation strategies in evaluation order; none means on for everyone while enabled
+          items:
+            $ref: "#/components/schemas/Strategy"
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/Variant"
+    Strategy:
+      type: object
+      required: [id, name, parameters, constraints, variants, sortOrder, disabled]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        title:
+          type: string
+        parameters:
+          type: object
+          additionalProperties:
+            type: string
+        constraints:
+          type: array
+          items:
+            $ref: "#/components/schemas/Constraint"
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/Variant"
+        sortOrder:
+          type: integer
+        disabled:
+          type: boolean
+    StrategyWrite:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: |
+            One of the Unleash built-in strategies and its parameters:
+            default (everyone);
+            flexibleRollout (rollout 0-100, stickiness default|userId|sessionId|random|<field>, groupId);
+            userWithId (userIds, comma separated);
+            remoteAddress (IPs, comma separated, CIDR allowed);
+            applicationHostname (hostNames, comma separated).
+          pattern: "^(default|flexibleRollout|userWithId|remoteAddress|applicationHostname)$"
+        title:
+          type: string
+          maxLength: 200
+        parameters:
+          type: object
+          additionalProperties:
+            type: string
+        constraints:
+          type: array
+          items:
+            $ref: "#/components/schemas/Constraint"
+        variants:
+          type: array
+          description: Variants for contexts matched by this strategy; they take precedence over the toggle's variants
+          items:
+            $ref: "#/components/schemas/Variant"
+        sortOrder:
+          type: integer
+          minimum: 0
+          description: Position in evaluation order; defaults to last
+        disabled:
+          type: boolean
+          description: Disabled strategies are kept but never match
+    Constraint:
+      type: object
+      required: [contextName, operator]
+      properties:
+        contextName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: userId, sessionId, remoteAddress, appName, environment, currentTime or a custom property
+        operator:
+          type: string
+          pattern: "^(IN|NOT_IN|STR_CONTAINS|STR_STARTS_WITH|STR_ENDS_WITH|NUM_EQ|NUM_GT|NUM_GTE|NUM_LT|NUM_LTE|DATE_AFTER|DATE_BEFORE|SEMVER_EQ|SEMVER_GT|SEMVER_LT)$"
+        values:
+          type: array
+          description: For IN, NOT_IN and the STR_ operators
+          items:
+            type: string
+        value:
+          type: string
+          description: For the NUM_, DATE_ and SEMVER_ operators
+        inverted:
+          type: boolean
+        caseInsensitive:
+          type: boolean
+          description: For the STR_ operators
+    Variant:
+      type: object
+      required: [name, weightType]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        weight:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          description: Out of 1000. Required for fix variants; computed for variable ones
+        weightType:
+          type: string
+          pattern: "^(variable|fix)$"
+        stickiness:
+          type: string
+          description: Context field that keeps a user on the same variant; default tries userId, sessionId, remoteAddress
+        payload:
+          $ref: "#/components/schemas/VariantPayload"
+        overrides:
+          type: array
+          description: Contexts that always get this variant (toggle variants only)
+          items:
+            $ref: "#/components/schemas/VariantOverride"
+    VariantPayload:
+      type: object
+      required: [type, value]
+      properties:
+        type:
+          type: string
+          pattern: "^(string|json|csv|number)$"
+        value:
+          type: string
+    VariantOverride:
+      type: object
+      required: [contextName, values]
+      properties:
+        contextName:
+          type: string
+          minLength: 1
+        values:
+          type: array
+          items:
+            type: string
+    VariantsWrite:
+      type: object
+      required: [variants]
+      properties:
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/Variant"
     Feature:
       type: object
       required: [name, project, type, stale, impressionData, environments, createdAt, lastModifiedAt]
@@ -497,7 +772,7 @@ components:
           format: date-time
     ClientStrategy:
       type: object
-      required: [name, parameters, constraints]
+      required: [name, parameters, constraints, variants]
       properties:
         name:
           type: string
@@ -508,7 +783,11 @@ components:
         constraints:
           type: array
           items:
-            type: object
+            $ref: "#/components/schemas/Constraint"
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/Variant"
     ClientFeature:
       type: object
       required: [name, type, enabled, stale, impressionData, project, strategies, variants]
@@ -534,7 +813,7 @@ components:
         variants:
           type: array
           items:
-            type: object
+            $ref: "#/components/schemas/Variant"
     ClientFeaturesQuery:
       type: object
       required: [environment]
@@ -563,6 +842,8 @@ components:
           type: boolean
         feature_enabled:
           type: boolean
+        payload:
+          $ref: "#/components/schemas/VariantPayload"
     FrontendToggle:
       type: object
       required: [name, enabled, variant, impressionData]
@@ -583,3 +864,26 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FrontendToggle"
+    FrontendContextRequest:
+      type: object
+      properties:
+        context:
+          $ref: "#/components/schemas/FrontendContext"
+    FrontendContext:
+      type: object
+      properties:
+        userId:
+          type: string
+        sessionId:
+          type: string
+        remoteAddress:
+          type: string
+        appName:
+          type: string
+        currentTime:
+          type: string
+          format: date-time
+        properties:
+          type: object
+          additionalProperties:
+            type: string

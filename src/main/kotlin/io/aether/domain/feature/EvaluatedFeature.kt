@@ -1,16 +1,7 @@
 package io.aether.domain.feature
 
-data class Strategy(
-    val name: String,
-    val parameters: Map<String, String>,
-)
-
-data class Variant(
-    val name: String,
-    val enabled: Boolean,
-)
-
-data class EvaluatedFeature(
+/** A toggle's configuration in one environment, as server-side SDKs receive it to evaluate themselves. */
+data class ClientFeature(
     val name: String,
     val description: String?,
     val type: String,
@@ -20,5 +11,23 @@ data class EvaluatedFeature(
     val enabled: Boolean,
     val strategies: List<Strategy>,
     val variants: List<Variant>,
-    val variant: Variant,
 )
+
+/** A toggle evaluated by Aether for one context, as frontend SDKs receive it. */
+data class EvaluatedFeature(
+    val name: String,
+    val impressionData: Boolean,
+    val enabled: Boolean,
+    val variant: SelectedVariant,
+)
+
+data class SelectedVariant(
+    val name: String,
+    val enabled: Boolean,
+    val payload: VariantPayload?,
+) {
+    companion object {
+        // What Unleash reports when no variant applies; SDKs expect it rather than null
+        val DISABLED = SelectedVariant(name = "disabled", enabled = false, payload = null)
+    }
+}

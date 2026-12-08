@@ -4,7 +4,15 @@ import io.aether.AetherIT
 import io.aether.api.dto.FrontendToggleDto
 import io.aether.api.dto.FrontendTogglesDto
 import io.aether.api.dto.FrontendVariantDto
+import io.aether.api.dto.VariantPayloadDto
 import io.aether.domain.apiTokenCreate
+import io.aether.domain.constraint
+import io.aether.domain.feature.ConstraintOperator
+import io.aether.domain.feature.StrategyNames
+import io.aether.domain.feature.VariantOverride
+import io.aether.domain.feature.VariantPayload
+import io.aether.domain.strategyWrite
+import io.aether.domain.variantWrite
 import io.aether.domain.feature.FeatureService
 import io.aether.domain.featureCreate
 import io.aether.domain.token.ApiTokenService
@@ -14,6 +22,9 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.options
 import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
@@ -55,6 +66,93 @@ class FrontendApiControllerIT : AetherIT() {
             assertThat(post.status).isEqualTo(HttpStatusCode.OK)
             assertThat(post.body<FrontendTogglesDto>().toggles.filter { it.name in own }.map { it.name })
                 .containsExactly(prodOnly.name)
+        }
+    }
+
+    @Test
+    fun `should evaluate strategies for the context in query parameters`() {
+        runTest {
+            // given a toggle on in development for alice, and for anyone in Poland
+            val feature = featureService.create(featureCreate())
+            featureService.setEnabled(feature.name, "development", true)
+            featureService.addStrategy(feature.name, "development", strategyWrite(StrategyNames.USER_WITH_ID, mapOf("userIds" to "alice")))
+            featureService.addStrategy(
+                feature.name,
+                "development",
+                strategyWrite(StrategyNames.DEFAULT, constraints = listOf(constraint("country", ConstraintOperator.IN, listOf("PL")))),
+            )
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.FRONTEND, "development"))
+
+            // when alice, bob, bob from Poland and an anonymous user with a top-level country ask
+            val names = listOf("userId=alice", "userId=bob", "userId=bob&properties%5Bcountry%5D=PL", "country=PL").map { query ->
+                anonymousHttpClient.get("/api/frontend?$query") { header(HttpHeaders.Authorization, token.secret) }
+                    .body<FrontendTogglesDto>().toggles.map { it.name }
+            }
+
+            // then everyone but plain bob gets it
+            assertThat(names.map { feature.name in it }).containsExactly(true, false, true, true)
+        }
+    }
+
+    @Test
+    fun `should evaluate the context in a POST body and return the variant payload`() {
+        runTest {
+            // given a toggle on in development for the enterprise plan, with a variant forced for user vip
+            val feature = featureService.create(featureCreate())
+            featureService.setEnabled(feature.name, "development", true)
+            featureService.addStrategy(
+                feature.name,
+                "development",
+                strategyWrite(StrategyNames.DEFAULT, constraints = listOf(constraint("plan", ConstraintOperator.STR_STARTS_WITH, listOf("enter"), caseInsensitive = true))),
+            )
+            featureService.setVariants(
+                feature.name,
+                "development",
+                listOf(
+                    variantWrite("standard"),
+                    variantWrite("gold", weight = 0, payload = VariantPayload("json", """{"tier":3}"""), overrides = listOf(VariantOverride("userId", listOf("vip")))),
+                ),
+            )
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.FRONTEND, "development"))
+
+            // when a frontend SDK posts contexts for vip and a free-plan user
+            val vip = anonymousHttpClient.post("/api/frontend") {
+                header(HttpHeaders.Authorization, token.secret)
+                contentType(ContentType.Application.Json)
+                setBody("""{"context":{"userId":"vip","properties":{"plan":"Enterprise"}}}""")
+            }.body<FrontendTogglesDto>().toggles
+            val free = anonymousHttpClient.post("/api/frontend") {
+                header(HttpHeaders.Authorization, token.secret)
+                contentType(ContentType.Application.Json)
+                setBody("""{"context":{"userId":"someone","properties":{"plan":"free"}}}""")
+            }.body<FrontendTogglesDto>().toggles
+
+            // then vip gets the toggle with the gold payload, the free user doesn't get it
+            assertThat(vip.single { it.name == feature.name }.variant).isEqualTo(
+                FrontendVariantDto(name = "gold", enabled = true, featureEnabled = true, payload = VariantPayloadDto("json", """{"tier":3}"""))
+            )
+            assertThat(free.map { it.name }).doesNotContain(feature.name)
+        }
+    }
+
+    @Test
+    fun `should use the caller address unless the context names one`() {
+        runTest {
+            // given a toggle on in development for loopback addresses only
+            val feature = featureService.create(featureCreate())
+            featureService.setEnabled(feature.name, "development", true)
+            featureService.addStrategy(feature.name, "development", strategyWrite(StrategyNames.REMOTE_ADDRESS, mapOf("IPs" to "127.0.0.0/8, ::1/128")))
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.FRONTEND, "development"))
+
+            // when asking from this machine, and on behalf of a remote address
+            val local = anonymousHttpClient.get("/api/frontend") { header(HttpHeaders.Authorization, token.secret) }
+                .body<FrontendTogglesDto>().toggles.map { it.name }
+            val remote = anonymousHttpClient.get("/api/frontend?remoteAddress=203.0.113.9") { header(HttpHeaders.Authorization, token.secret) }
+                .body<FrontendTogglesDto>().toggles.map { it.name }
+
+            // then only the local call gets it
+            assertThat(local).contains(feature.name)
+            assertThat(remote).doesNotContain(feature.name)
         }
     }
 

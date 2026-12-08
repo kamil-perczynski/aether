@@ -48,8 +48,8 @@ class FeatureControllerIT : AetherIT() {
             assertThat(feature.description).isEqualTo("New checkout")
             assertThat(feature.project).isEqualTo("default")
             assertThat(seeded(feature.environments)).containsExactly(
-                FeatureEnvironmentDto(name = "development", enabled = false),
-                FeatureEnvironmentDto(name = "production", enabled = false),
+                FeatureEnvironmentDto(name = "development", enabled = false, strategies = emptyList(), variants = emptyList()),
+                FeatureEnvironmentDto(name = "production", enabled = false, strategies = emptyList(), variants = emptyList()),
             )
             assertThat(feature.lastModifiedAt).isEqualTo(feature.createdAt)
             assertThat(featureService.find(name).name).isEqualTo(name)

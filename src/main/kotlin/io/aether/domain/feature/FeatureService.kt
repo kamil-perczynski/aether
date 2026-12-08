@@ -2,10 +2,14 @@ package io.aether.domain.feature
 
 import io.aether.domain.Transactions
 import io.aether.domain.environment.EnvironmentRepo
+import io.aether.domain.evaluation.EvaluationContext
+import io.aether.domain.evaluation.FeatureEvaluator
 import io.github.ktor_batterypack.core.exception.ErrorCodeException
+import io.github.ktor_batterypack.core.exception.ResourceMissingException
 import org.koin.core.annotation.Singleton
 import org.slf4j.LoggerFactory
 import java.time.OffsetDateTime
+import java.util.UUID
 
 private val log = LoggerFactory.getLogger(FeatureService::class.java)
 
@@ -13,6 +17,7 @@ private val log = LoggerFactory.getLogger(FeatureService::class.java)
 class FeatureService(
     private val featureRepo: FeatureRepo,
     private val environmentRepo: EnvironmentRepo,
+    private val featureEvaluator: FeatureEvaluator,
     private val transactions: Transactions,
 ) {
 
@@ -44,7 +49,9 @@ class FeatureService(
                 type = command.type ?: DEFAULT_TYPE,
                 stale = false,
                 impressionData = false,
-                environments = environmentRepo.findAll().map { FeatureEnvironment(it.name, enabled = false) },
+                environments = environmentRepo.findAll().map {
+                    FeatureEnvironment(it.name, enabled = false, strategies = emptyList(), variants = emptyList())
+                },
                 createdAt = now,
                 lastModifiedAt = now,
             )
@@ -63,61 +70,129 @@ class FeatureService(
         log.info("Turning feature {} {} in {}", name, if (enabled) "on" else "off", environment)
         return transactions.inTransaction {
             val feature = featureRepo.find(name)
-            val target = environmentRepo.find(environment)
-            if (feature.isEnabledIn(target.name) == enabled) {
+            val state = feature.stateIn(environmentRepo.find(environment).name)
+            if (state.enabled == enabled) {
                 feature
             } else {
-                featureRepo.update(feature.withEnabled(target, enabled, OffsetDateTime.now()))
+                featureRepo.update(feature.withState(state.copy(enabled = enabled), OffsetDateTime.now()))
             }
         }
     }
 
-    suspend fun evaluateAll(environment: String): List<EvaluatedFeature> {
-        log.debug("Evaluating all features in {}", environment)
+    suspend fun addStrategy(name: String, environment: String, command: StrategyWrite): Feature {
+        log.info("Adding {} strategy to feature {} in {}", command.name, name, environment)
         return transactions.inTransaction {
-            featureRepo.findAll().map { evaluate(it, environment) }
+            val feature = featureRepo.find(name)
+            val state = feature.stateIn(environmentRepo.find(environment).name)
+            val nextSortOrder = (state.strategies.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            val strategy = StrategyRules.build(UUID.randomUUID(), command, feature.name, nextSortOrder)
+            val strategies = (state.strategies + strategy).sortedBy { it.sortOrder }
+            featureRepo.update(feature.withState(state.copy(strategies = strategies), OffsetDateTime.now()))
         }
     }
 
-    suspend fun evaluateEnabled(environment: String): List<EvaluatedFeature> {
+    suspend fun updateStrategy(name: String, environment: String, strategyId: UUID, command: StrategyWrite): Feature {
+        log.info("Updating strategy {} of feature {} in {}", strategyId, name, environment)
+        return transactions.inTransaction {
+            val feature = featureRepo.find(name)
+            val state = feature.stateIn(environmentRepo.find(environment).name)
+            val existing = findStrategy(state, strategyId)
+            val strategy = StrategyRules.build(existing.id, command, feature.name, existing.sortOrder)
+            val strategies = state.strategies.map { if (it.id == strategyId) strategy else it }.sortedBy { it.sortOrder }
+            featureRepo.update(feature.withState(state.copy(strategies = strategies), OffsetDateTime.now()))
+        }
+    }
+
+    suspend fun deleteStrategy(name: String, environment: String, strategyId: UUID): Feature {
+        log.info("Deleting strategy {} of feature {} in {}", strategyId, name, environment)
+        return transactions.inTransaction {
+            val feature = featureRepo.find(name)
+            val state = feature.stateIn(environmentRepo.find(environment).name)
+            findStrategy(state, strategyId)
+            val strategies = state.strategies.filter { it.id != strategyId }
+            featureRepo.update(feature.withState(state.copy(strategies = strategies), OffsetDateTime.now()))
+        }
+    }
+
+    suspend fun setVariants(name: String, environment: String, commands: List<VariantWrite>): Feature {
+        log.info("Setting {} variants of feature {} in {}", commands.size, name, environment)
+        return transactions.inTransaction {
+            val feature = featureRepo.find(name)
+            val state = feature.stateIn(environmentRepo.find(environment).name)
+            val variants = VariantRules.build(commands, allowOverrides = true)
+            featureRepo.update(feature.withState(state.copy(variants = variants), OffsetDateTime.now()))
+        }
+    }
+
+    suspend fun clientFeatures(environment: String): List<ClientFeature> {
+        log.debug("Listing client features in {}", environment)
+        return transactions.inTransaction {
+            featureRepo.findAll().map { toClientFeature(it, environment) }
+        }
+    }
+
+    suspend fun clientFeature(name: String, environment: String): ClientFeature {
+        log.debug("Finding client feature {} in {}", name, environment)
+        return transactions.inTransaction {
+            toClientFeature(featureRepo.find(name), environment)
+        }
+    }
+
+    suspend fun evaluateEnabled(environment: String, context: EvaluationContext): List<EvaluatedFeature> {
         log.debug("Evaluating enabled features in {}", environment)
         return transactions.inTransaction {
             featureRepo.findAll()
-                .filter { it.isEnabledIn(environment) }
-                .map { evaluate(it, environment) }
+                .map { evaluate(it, environment, context) }
+                .filter { it.enabled }
         }
     }
 
-    suspend fun evaluate(name: String, environment: String): EvaluatedFeature {
-        log.debug("Evaluating feature {} in {}", name, environment)
-        return transactions.inTransaction {
-            evaluate(featureRepo.find(name), environment)
-        }
-    }
-
-    private fun evaluate(feature: Feature, environment: String): EvaluatedFeature {
+    private fun evaluate(feature: Feature, environment: String, context: EvaluationContext): EvaluatedFeature {
+        val evaluation = featureEvaluator.evaluate(feature.name, feature.stateIn(environment), context)
         return EvaluatedFeature(
+            name = feature.name,
+            impressionData = feature.impressionData,
+            enabled = evaluation.enabled,
+            variant = evaluation.variant,
+        )
+    }
+
+    private fun toClientFeature(feature: Feature, environment: String): ClientFeature {
+        val state = feature.stateIn(environment)
+        val active = state.strategies.filter { !it.disabled }
+        return ClientFeature(
             name = feature.name,
             description = feature.description,
             type = feature.type,
             project = feature.project,
             stale = feature.stale,
             impressionData = feature.impressionData,
-            enabled = feature.isEnabledIn(environment),
-            strategies = listOf(DEFAULT_STRATEGY),
-            variants = emptyList(),
-            variant = DISABLED_VARIANT,
+            // Only disabled strategies left means nobody matches; SDKs would read an empty list as everyone
+            enabled = state.enabled && (state.strategies.isEmpty() || active.isNotEmpty()),
+            strategies = if (state.strategies.isEmpty()) listOf(DEFAULT_STRATEGY) else active,
+            variants = state.variants,
         )
+    }
+
+    private fun findStrategy(state: FeatureEnvironment, strategyId: UUID): Strategy {
+        return state.strategies.firstOrNull { it.id == strategyId }
+            ?: throw ResourceMissingException(Strategy::class.java, strategyId.toString())
     }
 
     companion object {
         const val DEFAULT_PROJECT = "default"
         const val DEFAULT_TYPE = "release"
 
-        // Simple on/off toggles map to Unleash's built-in strategy that is on for everyone
-        val DEFAULT_STRATEGY = Strategy(name = "default", parameters = emptyMap())
-
-        // What Unleash reports for a toggle without variants; SDKs expect it rather than null
-        val DISABLED_VARIANT = Variant(name = "disabled", enabled = false)
+        // Toggles without strategies are on for everyone, which SDKs know as the default strategy
+        val DEFAULT_STRATEGY = Strategy(
+            id = UUID(0, 0),
+            name = StrategyNames.DEFAULT,
+            title = null,
+            parameters = emptyMap(),
+            constraints = emptyList(),
+            variants = emptyList(),
+            sortOrder = 0,
+            disabled = false,
+        )
     }
 }
