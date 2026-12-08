@@ -335,6 +335,7 @@ function confirmDialog(options) {
 // Command palette: ⌘K / Ctrl+K searches pages, actions, toggles and environments
 const PALETTE_COMMANDS = [
     { group: "Pages", label: "Feature toggles", href: "/" },
+    { group: "Pages", label: "Playground", href: "/playground.html" },
     { group: "Pages", label: "Environments", href: "/environments.html" },
     { group: "Pages", label: "API tokens", href: "/tokens.html" },
     { group: "Pages", label: "API docs", href: "/swagger-ui.html" },

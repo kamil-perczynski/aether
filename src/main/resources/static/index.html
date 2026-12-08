@@ -20,7 +20,7 @@
     <div class="page-header">
         <div>
             <h1 class="page-title">Feature toggles</h1>
-            <p class="page-subtitle">Flip features on and off per environment. Unleash SDKs pick changes up on their next poll.</p>
+            <p class="page-subtitle">State per environment. Open a toggle to change it.</p>
         </div>
         <div class="row">
             <input class="input search" type="search" placeholder="Search toggles" oninput="filterRows(this, 'flags')" aria-label="Search toggles">
@@ -117,19 +117,10 @@
         <td class="muted small">{{#dateTime}}{{lastModifiedAt}}{{/dateTime}}</td>
         {{#environments}}
         <td class="env-col">
-            <button type="button" class="switch" role="switch" aria-checked="{{enabled}}" aria-label="{{name}}"
-                    title="{{#enabled}}On{{/enabled}}{{^enabled}}Off{{/enabled}} in {{name}}"
-                    hx-post="/api/admin/features/{{feature}}/environments/{{name}}/{{#enabled}}off{{/enabled}}{{^enabled}}on{{/enabled}}"
-                    hx-ext="json-view" data-template="tpl-feature-row-swap" data-prepare="feature"
-                    hx-target="closest tr" hx-swap="outerHTML"
-                    hx-on::after-request="if (event.detail.successful) htmx.trigger(document.body, 'flags-changed')"></button>
+            <a class="badge {{#enabled}}badge-success{{/enabled}}" href="/feature.html?name={{feature}}" title="Change it on the toggle's page">{{#enabled}}On{{/enabled}}{{^enabled}}Off{{/enabled}}</a>
         </td>
         {{/environments}}
     </tr>
-</script>
-
-<script type="text/x-mustache" id="tpl-feature-row-swap">
-    {{#data}}{{> tpl-feature-row}}{{/data}}
 </script>
 
 <script type="text/x-mustache" id="tpl-features">

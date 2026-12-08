@@ -54,6 +54,7 @@
             </div>
             {{#description}}<p class="muted" style="margin-top: 4px">{{description}}</p>{{/description}}
         </div>
+        <a class="btn btn-sm" href="/playground.html?feature={{name}}">Try in playground</a>
     </div>
 
     {{#environments}}
@@ -61,6 +62,8 @@
         <div class="env-head">
             <button type="button" class="switch switch-lg" role="switch" aria-checked="{{enabled}}" aria-label="Toggle in {{name}}"
                     hx-post="/api/admin/features/{{feature}}/environments/{{name}}/{{#enabled}}off{{/enabled}}{{^enabled}}on{{/enabled}}"
+                    hx-confirm="Turn {{feature}} {{#enabled}}off{{/enabled}}{{^enabled}}on{{/enabled}} in {{name}}? SDKs pick it up on their next poll."
+                    data-confirm-label="{{#enabled}}Turn off{{/enabled}}{{^enabled}}Turn on{{/enabled}}"
                     hx-ext="json-view" data-template="tpl-feature" data-prepare="feature" hx-target="#feature"></button>
             <h2 class="env-name mono">{{name}}</h2>
             <span class="badge {{stateClass}}">{{stateLabel}}</span>

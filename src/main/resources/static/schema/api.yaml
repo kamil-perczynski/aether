@@ -271,6 +271,26 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /api/admin/playground:
+    post:
+      tags: [Admin]
+      operationId: playground
+      summary: Evaluate toggles for a context, explaining every strategy and constraint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaygroundRequest"
+      responses:
+        "200":
+          description: One result per toggle, with one evaluation per environment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaygroundResponse"
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /api/admin/api-tokens:
     get:
       tags: [Admin]
@@ -887,3 +907,123 @@ components:
           type: object
           additionalProperties:
             type: string
+    PlaygroundRequest:
+      type: object
+      properties:
+        environments:
+          type: array
+          description: Environments to evaluate in; all when empty or missing
+          items:
+            type: string
+        features:
+          type: array
+          description: Toggles to evaluate; all when empty or missing
+          items:
+            type: string
+        context:
+          $ref: "#/components/schemas/PlaygroundContext"
+    PlaygroundContext:
+      type: object
+      description: The Unleash context. environment is set to each evaluated environment.
+      properties:
+        userId:
+          type: string
+        sessionId:
+          type: string
+        remoteAddress:
+          type: string
+        appName:
+          type: string
+        currentTime:
+          type: string
+          description: ISO-8601 date-time with an offset; now when missing
+        properties:
+          type: object
+          additionalProperties:
+            type: string
+    PlaygroundResponse:
+      type: object
+      required: [features]
+      properties:
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaygroundFeature"
+    PlaygroundFeature:
+      type: object
+      required: [name, type, environments]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        environments:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaygroundEvaluation"
+    PlaygroundEvaluation:
+      type: object
+      required: [environment, enabled, reason, variant, variantSource, strategies]
+      properties:
+        environment:
+          type: string
+        enabled:
+          type: boolean
+        reason:
+          type: string
+          description: ENVIRONMENT_DISABLED, NO_STRATEGIES, STRATEGY_MATCHED or NO_STRATEGY_MATCHED
+        variant:
+          $ref: "#/components/schemas/PlaygroundVariant"
+        variantSource:
+          type: string
+          description: NONE, STRATEGY (the matching strategy's variants) or FEATURE (the toggle's variants)
+        strategies:
+          type: array
+          description: Every strategy in evaluation order; the first enabled one decides the variant
+          items:
+            $ref: "#/components/schemas/PlaygroundStrategy"
+    PlaygroundVariant:
+      type: object
+      required: [name, enabled]
+      properties:
+        name:
+          type: string
+        enabled:
+          type: boolean
+        payload:
+          $ref: "#/components/schemas/VariantPayload"
+    PlaygroundStrategy:
+      type: object
+      required: [id, name, parameters, disabled, enabled, parametersMatch, constraints]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        title:
+          type: string
+        parameters:
+          type: object
+          additionalProperties:
+            type: string
+        disabled:
+          type: boolean
+        enabled:
+          type: boolean
+          description: Matched the context; always false while disabled
+        parametersMatch:
+          type: boolean
+          description: Whether the strategy itself (rollout, user list…) matched, apart from constraints
+        constraints:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaygroundConstraint"
+    PlaygroundConstraint:
+      type: object
+      required: [constraint, matches]
+      properties:
+        constraint:
+          $ref: "#/components/schemas/Constraint"
+        matches:
+          type: boolean

@@ -49,8 +49,11 @@ Unleash Java SDK over real HTTP.
   Format matches Unleash: `*:<environment>.<random>`.
 - Environments: create, change type and order, delete. New environments start with every toggle off. Names are
   fixed because API tokens embed them, and an environment that still has tokens can't be deleted.
-- htmx UI: `/` toggles, `/feature.html?name=…` toggle details, `/environments.html` environments, `/tokens.html` API
-  tokens, `/login.html` sign-in. ⌘K / Ctrl+K opens a command palette over pages, actions, toggles and environments.
+- Playground (`/playground.html`): evaluate toggles for a context in chosen environments, from a form or raw JSON. It
+  shows the result and variant per environment, why each strategy and constraint matched or not, the raw request and
+  response, and the same context as a frontend API `curl`. API: `POST /api/admin/playground` (needs `feature:read`).
+- htmx UI: `/` toggles, `/feature.html?name=…` toggle details, `/playground.html` playground, `/environments.html`
+  environments, `/tokens.html` API tokens, `/login.html` sign-in. ⌘K / Ctrl+K opens a command palette over pages, actions, toggles and environments.
 
 ## Unleash compatibility
 
