@@ -22,6 +22,75 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Environment"
+    post:
+      tags: [Admin]
+      operationId: createEnvironment
+      summary: Create an environment (existing toggles start off in it)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnvironmentCreate"
+      responses:
+        "201":
+          description: Created environment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Environment"
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/admin/environments/{environment}:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentName"
+    put:
+      tags: [Admin]
+      operationId: updateEnvironment
+      summary: Change an environment's type and position (names are fixed; API tokens embed them)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnvironmentUpdate"
+      responses:
+        "200":
+          description: Updated environment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Environment"
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [Admin]
+      operationId: deleteEnvironment
+      summary: Delete an environment and the toggle states in it
+      responses:
+        "204":
+          description: Deleted
+        "404": { $ref: "#/components/responses/Problem" }
+        "422":
+          description: The environment still has API tokens
+          content:
+            application/problem+json:
+              schema:
+                type: object
+  /api/me:
+    get:
+      tags: [Admin]
+      operationId: getMe
+      summary: The signed-in user
+      responses:
+        "200":
+          description: Identity and profile from the identity provider's userinfo, groups and permissions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          description: Not signed in
   /api/admin/features:
     get:
       tags: [Admin]
@@ -276,6 +345,58 @@ components:
           type: string
         sortOrder:
           type: integer
+    EnvironmentCreate:
+      type: object
+      required: [name, type]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^[a-z0-9][a-z0-9_-]*$"
+        type:
+          type: string
+          description: "One of: development, test, preproduction, production."
+          pattern: "^(development|test|preproduction|production)$"
+        sortOrder:
+          type: integer
+          minimum: 0
+          description: Position in lists; defaults to after the last environment
+    EnvironmentUpdate:
+      type: object
+      required: [type, sortOrder]
+      properties:
+        type:
+          type: string
+          description: "One of: development, test, preproduction, production."
+          pattern: "^(development|test|preproduction|production)$"
+        sortOrder:
+          type: integer
+          minimum: 0
+    Me:
+      type: object
+      required: [id, groups, permissions]
+      properties:
+        id:
+          type: string
+          description: Subject of the access token
+        username:
+          type: string
+          description: Username in the identity provider (for federated users e.g. google_123…)
+        preferredUsername:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        groups:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          items:
+            type: string
     FeatureCreate:
       type: object
       required: [name]

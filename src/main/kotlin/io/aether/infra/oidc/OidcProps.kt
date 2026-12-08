@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyDescription
 data class OidcProps(
     @param:JsonPropertyDescription("OIDC issuer; discovery is read from <issuer>/.well-known/openid-configuration")
     val issuer: String,
-    @param:JsonPropertyDescription("Base URL of the Cognito hosted UI, used for the logout redirect")
+    @param:JsonPropertyDescription("Base URL of the Cognito hosted UI: userinfo and the logout redirect")
     val baseUrl: String,
     @param:JsonPropertyDescription("OAuth app client id")
     val clientId: String,
@@ -19,4 +19,10 @@ data class OidcProps(
     val stateEncryptionKey: String? = null,
     @param:JsonPropertyDescription("Cookie holding the access token")
     val accessTokenCookieName: String = "access_token",
+    @param:JsonPropertyDescription("Connect timeout for calls to the identity provider")
+    val connectTimeoutMs: Long = 250L,
+    @param:JsonPropertyDescription("Read timeout for calls to the identity provider")
+    val readTimeoutMs: Long = 1000L,
+    @param:JsonPropertyDescription("How long a userinfo response is reused for the same access token")
+    val userinfoCacheTtlMs: Long = 15000L,
 )

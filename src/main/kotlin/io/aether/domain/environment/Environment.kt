@@ -5,3 +5,14 @@ data class Environment(
     val type: String,
     val sortOrder: Int,
 )
+
+data class EnvironmentCreate(
+    val name: String,
+    val type: String,
+    val sortOrder: Int?,
+)
+
+data class EnvironmentUpdate(
+    val type: String,
+    val sortOrder: Int,
+)

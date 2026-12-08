@@ -41,6 +41,13 @@ class ExposedApiTokenRepo : ApiTokenRepo {
             ?.let(::toApiToken)
     }
 
+    override fun existsForEnvironment(environment: String): Boolean {
+        return !ApiTokensTable.selectAll()
+            .where { ApiTokensTable.environment eq environment }
+            .limit(1)
+            .empty()
+    }
+
     override fun create(token: ApiToken): ApiToken {
         val id = ApiTokensTable.insert {
             it[name] = token.name

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in · aether</title>
+    <link rel="icon" href="/ui/img/logo-96.jpeg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="/ui/app.css">
+    <script>
+        document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark";
+    </script>
+</head>
+<body>
+<main class="login">
+    <svg class="login-mark" viewBox="113 112 286 213" aria-hidden="true"><use href="/ui/img/logo-mark.svg#mark"/></svg>
+    <svg class="login-text" viewBox="129 338 252 65" role="img" aria-label="Aether"><use href="/ui/img/logo-text.svg#text"/></svg>
+    <p id="signed-out" class="login-note" hidden>You have been signed out.</p>
+    <a class="btn btn-lg login-cta" href="/oidc/cognito/login">Sign in</a>
+</main>
+<script>
+    document.getElementById("signed-out").hidden = !new URLSearchParams(window.location.search).has("signed-out");
+</script>
+</body>
+</html>

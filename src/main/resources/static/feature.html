@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Feature toggle · aether</title>
+    <link rel="icon" href="/ui/img/logo-96.jpeg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
@@ -13,7 +14,7 @@
     <script src="/ui/app.js"></script>
 </head>
 <body>
-<div class="header-placeholder" hx-get="/ui/nav.html" hx-trigger="load" hx-swap="outerHTML"></div>
+<div class="sidebar-placeholder" hx-get="/ui/nav.html" hx-trigger="load" hx-swap="outerHTML"></div>
 
 <main class="page page-narrow" style="margin: 0 auto">
     <a href="/" class="back">
@@ -119,7 +120,7 @@ unleash.isEnabled("{{name}}");</pre>
                 <p class="strong">Delete this toggle</p>
                 <p class="muted small">SDKs will treat <span class="mono">{{name}}</span> as unknown, which evaluates to off.</p>
             </div>
-            <button class="btn btn-danger" hx-delete="/api/admin/features/{{name}}" hx-confirm="Delete {{name}}? This cannot be undone."
+            <button class="btn btn-danger" hx-delete="/api/admin/features/{{name}}" data-confirm-label="Delete toggle" hx-confirm="Delete {{name}}? This cannot be undone."
                     hx-on::after-request="if (event.detail.successful) window.location.href = '/'">Delete toggle</button>
         </div>
     </section>

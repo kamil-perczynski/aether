@@ -44,5 +44,6 @@ authz:
         - feature:read
         - feature:write
         - environment:read
+        - environment:write
         - api-token:read
         - api-token:write

@@ -1,6 +1,7 @@
 package io.aether
 
 import com.fasterxml.jackson.annotation.JsonInclude
+import io.aether.infra.oidc.FakeIdp
 import io.aether.infra.ConfigMap
 import io.github.ktor_batterypack.core.config.loadConfig
 import io.github.ktor_batterypack.core.configureKtorServer
@@ -35,8 +36,12 @@ const val READERS = "readers"
 open class AetherIT {
 
     fun accessToken(vararg groups: String): String {
+        return accessTokenFor("test-user", *groups)
+    }
+
+    fun accessTokenFor(subject: String, vararg groups: String): String {
         return openIdTestKeys.accessToken {
-            subject = "test-user"
+            this.subject = subject
             claim("cognito:groups", groups.toList())
         }
     }
@@ -63,6 +68,7 @@ open class AetherIT {
         )
 
         internal val application: Application
+        internal val fakeIdp = FakeIdp()
 
         internal val baseUrl: String
         internal val openIdTestKeys: OpenIdTestKeys
@@ -77,6 +83,9 @@ open class AetherIT {
             System.setProperty("config.override.database.url", container.jdbcUrl)
             System.setProperty("config.override.database.user", container.username)
             System.setProperty("config.override.database.password", container.password)
+
+            fakeIdp.start()
+            System.setProperty("config.override.oidc.baseUrl", fakeIdp.url)
 
             server.start(wait = false)
             application = server.application
