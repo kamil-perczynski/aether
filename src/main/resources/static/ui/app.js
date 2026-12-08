@@ -43,6 +43,19 @@ const TYPE_LABELS = {
     "permission": "Permission"
 };
 
+const STRATEGY_TYPES = [
+    { name: "flexibleRollout", label: "Gradual rollout", description: "A share of users, sticky per user or session" },
+    { name: "default", label: "Everyone", description: "Everyone who passes the constraints" },
+    { name: "userWithId", label: "User IDs", description: "Only the listed users" },
+    { name: "remoteAddress", label: "IP addresses", description: "Callers from listed IPs or CIDR ranges" },
+    { name: "applicationHostname", label: "Host names", description: "SDKs running on the listed hosts" }
+];
+
+function strategyLabel(name) {
+    const type = STRATEGY_TYPES.find(function (t) { return t.name === name; });
+    return type ? type.label : name;
+}
+
 const viewHelpers = {
     date: function () {
         return function (text, render) {
@@ -255,6 +268,44 @@ function toggleTheme() {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
     localStorage.setItem("theme", next);
+}
+
+// Rejects with the problem detail on errors; a 401 sends the person to sign in
+function sendJson(method, url, body) {
+    return fetch(url, {
+        method: method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+    }).then(function (response) {
+        if (response.status === 401) {
+            window.location.href = "/login.html";
+            return new Promise(function () {});
+        }
+        return response.text().then(function (text) {
+            const data = parseJson(text);
+            if (!response.ok) {
+                throw data || { title: response.statusText };
+            }
+            return data;
+        });
+    });
+}
+
+function splitList(text) {
+    return String(text || "").split(/[,\n]/).map(function (v) { return v.trim(); }).filter(Boolean);
+}
+
+// datetime-local has no offset: show instants in local time and send them back as UTC
+function toLocalDateTime(value) {
+    const date = value ? new Date(value) : null;
+    if (!date || isNaN(date)) {
+        return "";
+    }
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function fromLocalDateTime(value) {
+    return value ? new Date(value).toISOString() : "";
 }
 
 function queryParam(name) {

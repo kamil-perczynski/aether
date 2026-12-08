@@ -2,13 +2,6 @@
 
 const PG_STORAGE_KEY = "playground.request";
 const PG_STANDARD_FIELDS = ["userId", "sessionId", "remoteAddress", "appName", "currentTime"];
-const PG_STRATEGY_LABELS = {
-    default: "Everyone",
-    flexibleRollout: "Gradual rollout",
-    userWithId: "User IDs",
-    remoteAddress: "IP addresses",
-    applicationHostname: "Host names"
-};
 const PG_REASONS = {
     ENVIRONMENT_DISABLED: "Off in this environment",
     NO_STRATEGIES: "On: no strategies",
@@ -16,71 +9,8 @@ const PG_REASONS = {
     NO_STRATEGY_MATCHED: "Off: no strategy matched"
 };
 
-const pg = {
-    form: document.getElementById("pg-form"),
-    mode: "form",
-    environments: [],
-    feature: queryParam("feature"),
-    lastRequest: null,
-    lastResponse: null
-};
-
-// ---- Request <-> form <-> JSON ----
-
-function emptyRequest() {
-    return { environments: [], features: pg.feature ? [pg.feature] : [], context: { properties: {} } };
-}
-
-function readForm() {
-    const form = pg.form;
-    const context = {};
-    PG_STANDARD_FIELDS.forEach(function (field) {
-        const input = form.querySelector('[name="' + field + '"]');
-        const value = field === "currentTime" ? fromLocalDateTime(input.value) : input.value.trim();
-        if (value) {
-            context[field] = value;
-        }
-    });
-    context.properties = {};
-    form.querySelectorAll(".pg-property").forEach(function (row) {
-        const key = row.querySelector('[name="propertyKey"]').value.trim();
-        if (key) {
-            context.properties[key] = row.querySelector('[name="propertyValue"]').value;
-        }
-    });
-    const checked = Array.from(form.querySelectorAll('[name="environment"]:checked')).map(function (input) { return input.value; });
-    if (!checked.length) {
-        throw new Error("Pick at least one environment");
-    }
-    return {
-        // All checked means all, so new environments are picked up without editing the request
-        environments: checked.length === pg.environments.length ? [] : checked,
-        features: pg.feature ? [pg.feature] : [],
-        context: context
-    };
-}
-
-function writeForm(request) {
-    const form = pg.form;
-    const context = request.context || {};
-    PG_STANDARD_FIELDS.forEach(function (field) {
-        const input = form.querySelector('[name="' + field + '"]');
-        input.value = field === "currentTime" ? toLocalDateTime(context[field]) : (context[field] || "");
-    });
-    const properties = document.getElementById("pg-properties");
-    properties.replaceChildren();
-    Object.keys(context.properties || {}).forEach(function (key) {
-        addPropertyRow(key, context.properties[key]);
-    });
-    const selected = request.environments || [];
-    form.querySelectorAll('[name="environment"]').forEach(function (input) {
-        input.checked = !selected.length || selected.indexOf(input.value) >= 0;
-    });
-    setFeature((request.features || [])[0] || null);
-}
-
 // Accepts what people paste: numbers and booleans become strings, unknown context fields become properties
-function normalizeRequest(raw) {
+function normalizePlaygroundRequest(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
         throw new Error("The request must be a JSON object");
     }
@@ -103,13 +33,13 @@ function normalizeRequest(raw) {
         }
     });
     return {
-        environments: toStringList(raw.environments, "environments"),
-        features: toStringList(raw.features, "features"),
+        environments: toNameList(raw.environments, "environments"),
+        features: toNameList(raw.features, "features"),
         context: context
     };
 }
 
-function toStringList(value, name) {
+function toNameList(value, name) {
     if (value === undefined || value === null) {
         return [];
     }
@@ -119,172 +49,6 @@ function toStringList(value, name) {
     return value.map(String);
 }
 
-function currentRequest() {
-    if (pg.mode === "json") {
-        let raw;
-        try {
-            raw = JSON.parse(document.getElementById("pg-json").value || "{}");
-        } catch (error) {
-            throw new Error("Invalid JSON: " + error.message);
-        }
-        return normalizeRequest(raw);
-    }
-    return readForm();
-}
-
-function setMode(mode) {
-    if (mode === pg.mode) {
-        return;
-    }
-    try {
-        const request = currentRequest();
-        if (mode === "json") {
-            document.getElementById("pg-json").value = JSON.stringify(request, null, 2);
-        } else {
-            writeForm(request);
-        }
-    } catch (error) {
-        showError(error.message);
-        return;
-    }
-    showError("");
-    pg.mode = mode;
-    pg.form.querySelectorAll("[data-mode]").forEach(function (tab) {
-        tab.setAttribute("aria-selected", String(tab.dataset.mode === mode));
-    });
-    pg.form.querySelectorAll("[data-panel]").forEach(function (panel) {
-        panel.hidden = panel.dataset.panel !== mode;
-    });
-}
-
-function setFeature(name) {
-    pg.feature = name;
-    document.getElementById("pg-feature-filter").hidden = !name;
-    document.getElementById("pg-feature-name").textContent = name || "";
-}
-
-// datetime-local has no offset: show instants in local time, send them as UTC
-function toLocalDateTime(value) {
-    const date = value ? new Date(value) : null;
-    if (!date || isNaN(date)) {
-        return "";
-    }
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
-
-function fromLocalDateTime(value) {
-    return value ? new Date(value).toISOString() : "";
-}
-
-function addPropertyRow(key, value) {
-    const row = document.createElement("div");
-    row.className = "editor-row pg-property";
-    row.innerHTML =
-        '<input class="input mono" name="propertyKey" placeholder="name" aria-label="Property name" value="' + escapeHtml(key || "") + '">' +
-        '<input class="input mono" name="propertyValue" placeholder="value" aria-label="Property value" value="' + escapeHtml(value || "") + '">' +
-        '<button type="button" class="btn btn-ghost btn-icon btn-sm" data-action="remove-property" aria-label="Remove property" title="Remove">' +
-        '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>' +
-        "</button>";
-    document.getElementById("pg-properties").appendChild(row);
-    return row;
-}
-
-function showError(message) {
-    document.getElementById("pg-error").textContent = message;
-}
-
-// ---- Evaluate ----
-
-function evaluate() {
-    let request;
-    try {
-        request = currentRequest();
-    } catch (error) {
-        showError(error.message);
-        return;
-    }
-    showError("");
-    const submit = pg.form.querySelector('button[type="submit"]');
-    submit.disabled = true;
-    fetch("/api/admin/playground", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request)
-    }).then(function (response) {
-        if (response.status === 401) {
-            window.location.href = "/login.html";
-            return null;
-        }
-        return response.text().then(function (text) {
-            const data = parseJson(text);
-            if (!response.ok) {
-                showError((data && (data.detail || data.title)) || response.statusText);
-                return null;
-            }
-            pg.lastRequest = request;
-            // Kept as received: the table decorates its own copy
-            pg.lastResponseText = JSON.stringify(data, null, 2);
-            pg.lastResponse = data;
-            try {
-                localStorage.setItem(PG_STORAGE_KEY, JSON.stringify(request));
-            } catch (e) {
-                // Private windows may refuse storage; the playground works without it
-            }
-            renderResults();
-            return null;
-        });
-    }).catch(function () {
-        showError("Aether is unreachable");
-    }).finally(function () {
-        submit.disabled = false;
-    });
-}
-
-function renderResults() {
-    const response = pg.lastResponse;
-    const context = pg.lastRequest.context;
-    const environments = response.features.length ? response.features[0].environments.map(function (e) { return e.environment; }) : [];
-    const features = response.features.map(function (feature) {
-        feature.anyOn = feature.environments.some(function (e) { return e.enabled; });
-        feature.environments.forEach(function (env) { prepareEvaluation(env, feature.name, context); });
-        return feature;
-    });
-    document.getElementById("pg-table").innerHTML = renderTemplate("tpl-pg-results", { environments: environments, features: features });
-
-    const on = features.filter(function (f) { return f.anyOn; }).length;
-    document.getElementById("pg-summary").textContent =
-        features.length + (features.length === 1 ? " toggle" : " toggles") + " · " + on + " on somewhere";
-    // A single toggle is what the person came for: show why straight away
-    if (features.length === 1) {
-        document.querySelector(".pg-row").open = true;
-    }
-    applyFilter();
-    renderRaw();
-}
-
-function prepareEvaluation(env, featureName, context) {
-    env.feature = featureName;
-    env.reasonText = PG_REASONS[env.reason] || env.reason;
-    env.variantSourceText = env.variantSource === "STRATEGY" ? "from the matching strategy" : env.variantSource === "FEATURE" ? "from the toggle" : "";
-    const decisive = env.strategies.find(function (s) { return s.enabled; });
-    env.strategies.forEach(function (strategy, index) {
-        strategy.label = (index + 1) + ". " + (PG_STRATEGY_LABELS[strategy.name] || strategy.name);
-        strategy.decisive = strategy === decisive;
-        strategy.parametersText = Object.keys(strategy.parameters).map(function (key) {
-            return key + "=" + strategy.parameters[key];
-        }).join(" · ");
-        strategy.constraints = strategy.constraints.map(function (result) {
-            const c = result.constraint;
-            const values = c.values && c.values.length ? "[" + c.values.join(", ") + "]" : (c.value || "");
-            return {
-                matches: result.matches,
-                text: c.contextName + " " + (c.inverted ? "NOT " : "") + c.operator + (c.caseInsensitive ? " (i) " : " ") + values,
-                contextValue: contextValueOf(c.contextName, context, env.environment)
-            };
-        });
-    });
-}
-
 function contextValueOf(field, context, environment) {
     if (field === "environment") {
         return environment;
@@ -292,28 +56,49 @@ function contextValueOf(field, context, environment) {
     if (field === "currentTime") {
         return context.currentTime || "now";
     }
-    if (PG_STANDARD_FIELDS.indexOf(field) >= 0) {
-        return context[field] || null;
-    }
-    const value = context.properties ? context.properties[field] : undefined;
+    const value = PG_STANDARD_FIELDS.indexOf(field) >= 0 ? context[field] : (context.properties || {})[field];
     return value === undefined || value === "" ? null : value;
 }
 
-function renderRaw() {
-    const request = pg.lastRequest;
-    const raw = document.getElementById("pg-raw");
-    raw.innerHTML =
-        rawBlock("Request", "POST /api/admin/playground", JSON.stringify(request, null, 2)) +
-        rawBlock("Response", "", pg.lastResponseText) +
-        rawBlock("Same context on the frontend API", "Evaluated for the token's environment", frontendCurl(request.context));
-}
-
-function rawBlock(title, hint, text) {
-    return '<div class="stack-sm">' +
-        '<div class="block-head"><span class="label">' + escapeHtml(title) + "</span>" +
-        (hint ? '<span class="faint small mono">' + escapeHtml(hint) + "</span>" : "") +
-        '<span class="spacer"></span><button type="button" class="btn btn-sm" data-action="copy">Copy</button></div>' +
-        '<pre class="code pg-code">' + escapeHtml(text) + "</pre></div>";
+// Display model for one toggle; the raw response stays untouched for the Raw tab
+function toPlaygroundRow(feature, context) {
+    return {
+        name: feature.name,
+        anyOn: feature.environments.some(function (e) { return e.enabled; }),
+        environments: feature.environments.map(function (env) {
+            const decisive = env.strategies.find(function (s) { return s.enabled; });
+            return {
+                environment: env.environment,
+                enabled: env.enabled,
+                reasonText: PG_REASONS[env.reason] || env.reason,
+                variant: env.variant,
+                variantSourceText: env.variantSource === "STRATEGY" ? "from the matching strategy" : env.variantSource === "FEATURE" ? "from the toggle" : "",
+                strategies: env.strategies.map(function (strategy, index) {
+                    return {
+                        id: strategy.id,
+                        label: (index + 1) + ". " + strategyLabel(strategy.name),
+                        title: strategy.title,
+                        enabled: strategy.enabled,
+                        disabled: strategy.disabled,
+                        decisive: strategy === decisive,
+                        parametersMatch: strategy.parametersMatch,
+                        parametersText: Object.keys(strategy.parameters).map(function (key) {
+                            return key + "=" + strategy.parameters[key];
+                        }).join(" · "),
+                        constraints: strategy.constraints.map(function (result) {
+                            const c = result.constraint;
+                            const values = c.values && c.values.length ? "[" + c.values.join(", ") + "]" : (c.value || "");
+                            return {
+                                matches: result.matches,
+                                text: c.contextName + " " + (c.inverted ? "NOT " : "") + c.operator + (c.caseInsensitive ? " (i) " : " ") + values,
+                                contextValue: contextValueOf(c.contextName, context, env.environment)
+                            };
+                        })
+                    };
+                })
+            };
+        })
+    };
 }
 
 function frontendCurl(context) {
@@ -330,105 +115,186 @@ function frontendCurl(context) {
     return "curl -H 'Authorization: <frontend token>' \\\n  '" + url + "'";
 }
 
-function applyFilter() {
-    const query = document.getElementById("pg-search").value.trim().toLowerCase();
-    const onlyOn = document.getElementById("pg-only-on").checked;
-    document.querySelectorAll(".pg-row").forEach(function (row) {
-        row.hidden = (query && row.dataset.search.toLowerCase().indexOf(query) < 0) || (onlyOn && row.dataset.on !== "true");
+document.addEventListener("alpine:init", function () {
+    Alpine.data("playground", function () {
+        return {
+            mode: "form",
+            view: "table",
+            allEnvironments: [],
+            selected: [],
+            feature: null,
+            fields: { userId: "", sessionId: "", remoteAddress: "", appName: "", currentTime: "" },
+            properties: [],
+            json: "",
+            error: "",
+            loading: false,
+            search: "",
+            onlyOn: false,
+            lastRequest: null,
+            responseText: "",
+            rows: [],
+            shortcut: /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘↵" : "Ctrl ↵",
+
+            init() {
+                fetch("/api/admin/environments").then((response) => {
+                    if (response.status === 401) {
+                        window.location.href = "/login.html";
+                    }
+                    return response.ok ? response.json() : [];
+                }).then((environments) => {
+                    this.allEnvironments = environments.map(function (e) { return e.name; });
+                    const request = this.storedRequest() || this.emptyRequest();
+                    // A toggle in the URL wins over the remembered one
+                    request.features = queryParam("feature") ? [queryParam("feature")] : request.features;
+                    this.writeForm(request);
+                    if (!this.properties.length) {
+                        this.properties.push({ key: "", value: "" });
+                    }
+                    this.evaluate();
+                });
+            },
+
+            emptyRequest() {
+                return { environments: [], features: this.feature ? [this.feature] : [], context: { properties: {} } };
+            },
+
+            storedRequest() {
+                try {
+                    const stored = localStorage.getItem(PG_STORAGE_KEY);
+                    return stored ? normalizePlaygroundRequest(JSON.parse(stored)) : null;
+                } catch (e) {
+                    return null;
+                }
+            },
+
+            readForm() {
+                if (!this.selected.length) {
+                    throw new Error("Pick at least one environment");
+                }
+                const context = { properties: {} };
+                PG_STANDARD_FIELDS.forEach((field) => {
+                    const value = field === "currentTime" ? fromLocalDateTime(this.fields.currentTime) : this.fields[field].trim();
+                    if (value) {
+                        context[field] = value;
+                    }
+                });
+                this.properties.forEach(function (property) {
+                    if (property.key.trim()) {
+                        context.properties[property.key.trim()] = property.value;
+                    }
+                });
+                return {
+                    // All selected means all, so new environments are picked up without editing the request
+                    environments: this.selected.length === this.allEnvironments.length ? [] : this.selected.slice(),
+                    features: this.feature ? [this.feature] : [],
+                    context: context
+                };
+            },
+
+            writeForm(request) {
+                const context = request.context || {};
+                PG_STANDARD_FIELDS.forEach((field) => {
+                    this.fields[field] = field === "currentTime" ? toLocalDateTime(context[field]) : (context[field] || "");
+                });
+                const properties = context.properties || {};
+                this.properties = Object.keys(properties).map(function (key) { return { key: key, value: properties[key] }; });
+                this.selected = request.environments && request.environments.length ? request.environments.slice() : this.allEnvironments.slice();
+                this.feature = (request.features || [])[0] || null;
+            },
+
+            currentRequest() {
+                if (this.mode === "form") {
+                    return this.readForm();
+                }
+                let raw;
+                try {
+                    raw = JSON.parse(this.json || "{}");
+                } catch (error) {
+                    throw new Error("Invalid JSON: " + error.message);
+                }
+                return normalizePlaygroundRequest(raw);
+            },
+
+            setMode(mode) {
+                if (mode === this.mode) {
+                    return;
+                }
+                try {
+                    const request = this.currentRequest();
+                    if (mode === "json") {
+                        this.json = JSON.stringify(request, null, 2);
+                    } else {
+                        this.writeForm(request);
+                    }
+                } catch (error) {
+                    this.error = error.message;
+                    return;
+                }
+                this.error = "";
+                this.mode = mode;
+            },
+
+            reset() {
+                const request = this.emptyRequest();
+                this.writeForm(request);
+                this.properties.push({ key: "", value: "" });
+                this.json = JSON.stringify(request, null, 2);
+                this.error = "";
+            },
+
+            evaluate() {
+                let request;
+                try {
+                    request = this.currentRequest();
+                } catch (error) {
+                    this.error = error.message;
+                    return;
+                }
+                this.error = "";
+                this.loading = true;
+                sendJson("POST", "/api/admin/playground", request).then((response) => {
+                    this.lastRequest = request;
+                    this.responseText = JSON.stringify(response, null, 2);
+                    this.rows = response.features.map(function (feature) { return toPlaygroundRow(feature, request.context); });
+                    try {
+                        localStorage.setItem(PG_STORAGE_KEY, JSON.stringify(request));
+                    } catch (e) {
+                        // Private windows may refuse storage; the playground works without it
+                    }
+                }).catch((problem) => {
+                    this.error = (problem && (problem.detail || problem.title)) || "Aether is unreachable";
+                }).finally(() => {
+                    this.loading = false;
+                });
+            },
+
+            columns() {
+                return this.rows.length ? this.rows[0].environments.map(function (e) { return e.environment; }) : [];
+            },
+
+            visibleRows() {
+                const query = this.search.trim().toLowerCase();
+                return this.rows.filter((row) => (!query || row.name.toLowerCase().indexOf(query) >= 0) && (!this.onlyOn || row.anyOn));
+            },
+
+            summary() {
+                if (!this.lastRequest) {
+                    return "";
+                }
+                const on = this.rows.filter(function (r) { return r.anyOn; }).length;
+                return this.rows.length + (this.rows.length === 1 ? " toggle" : " toggles") + " · " + on + " on somewhere";
+            },
+
+            raw() {
+                if (!this.lastRequest) {
+                    return [];
+                }
+                return [
+                    { title: "Request", hint: "POST /api/admin/playground", text: JSON.stringify(this.lastRequest, null, 2) },
+                    { title: "Response", hint: "", text: this.responseText },
+                    { title: "Same context on the frontend API", hint: "Evaluated for the token's environment", text: frontendCurl(this.lastRequest.context) }
+                ];
+            }
+        };
     });
-}
-
-function setView(view) {
-    document.querySelectorAll("[data-view]").forEach(function (tab) {
-        tab.setAttribute("aria-selected", String(tab.dataset.view === view));
-    });
-    document.querySelectorAll("[data-view-panel]").forEach(function (panel) {
-        panel.hidden = panel.dataset.viewPanel !== view;
-    });
-}
-
-// ---- Wiring ----
-
-function loadEnvironments() {
-    return fetch("/api/admin/environments").then(function (response) {
-        if (response.status === 401) {
-            window.location.href = "/login.html";
-        }
-        return response.ok ? response.json() : [];
-    }).then(function (environments) {
-        pg.environments = environments.map(function (e) { return e.name; });
-        document.getElementById("pg-environments").innerHTML = pg.environments.map(function (name) {
-            return '<label class="check pg-env-option"><input type="checkbox" name="environment" value="' + escapeHtml(name) + '" checked> ' +
-                '<span class="mono">' + escapeHtml(name) + "</span></label>";
-        }).join("");
-    });
-}
-
-function storedRequest() {
-    try {
-        const stored = localStorage.getItem(PG_STORAGE_KEY);
-        return stored ? normalizeRequest(JSON.parse(stored)) : null;
-    } catch (e) {
-        return null;
-    }
-}
-
-pg.form.addEventListener("submit", function (event) {
-    event.preventDefault();
-    evaluate();
-});
-
-pg.form.addEventListener("keydown", function (event) {
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        evaluate();
-    }
-});
-
-pg.form.addEventListener("click", function (event) {
-    const target = event.target.closest("[data-mode], [data-action]");
-    if (!target) {
-        return;
-    }
-    if (target.dataset.mode) {
-        setMode(target.dataset.mode);
-    } else if (target.dataset.action === "add-property") {
-        addPropertyRow("", "").querySelector("input").focus();
-    } else if (target.dataset.action === "remove-property") {
-        target.closest(".pg-property").remove();
-    } else if (target.dataset.action === "all-features") {
-        setFeature(null);
-    } else if (target.dataset.action === "reset") {
-        const request = emptyRequest();
-        writeForm(request);
-        document.getElementById("pg-json").value = JSON.stringify(request, null, 2);
-        showError("");
-    }
-});
-
-document.querySelector(".pg-results").addEventListener("click", function (event) {
-    const tab = event.target.closest("[data-view]");
-    if (tab) {
-        setView(tab.dataset.view);
-    }
-    const copy = event.target.closest('[data-action="copy"]');
-    if (copy) {
-        copyText(copy, copy.closest(".stack-sm").querySelector("pre").textContent);
-    }
-});
-
-document.getElementById("pg-search").addEventListener("input", applyFilter);
-document.getElementById("pg-only-on").addEventListener("change", applyFilter);
-document.getElementById("pg-shortcut").textContent = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘↵" : "Ctrl ↵";
-
-loadEnvironments().then(function () {
-    const feature = pg.feature;
-    const request = storedRequest() || emptyRequest();
-    // A toggle in the URL wins over the remembered one
-    request.features = feature ? [feature] : request.features;
-    writeForm(request);
-    if (!document.getElementById("pg-properties").children.length) {
-        addPropertyRow("", "");
-    }
-    evaluate();
 });
