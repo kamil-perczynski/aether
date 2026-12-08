@@ -24,7 +24,7 @@
         Feature toggles
     </a>
 
-    <div id="feature" hx-trigger="load" hx-ext="json-view" data-template="tpl-feature" data-prepare="feature">
+    <div id="feature" hx-trigger="permissions-ready from:body" hx-ext="json-view" data-template="tpl-feature" data-prepare="feature">
         <div class="stack">
             <div class="skeleton" style="height: 64px"></div>
             <div class="skeleton" style="height: 140px"></div>
@@ -231,6 +231,96 @@
     </div>
 </template>
 
+<script type="text/x-mustache" id="tpl-usage">
+    {{#data}}
+    <div class="table-wrap">
+        <table class="table usage-table">
+            <thead><tr><th>Environment</th><th class="num">Last 24h</th><th class="num">Last 7 days</th><th>Variants (7 days)</th><th>Last evaluated</th></tr></thead>
+            <tbody>
+            {{#environments}}
+            <tr>
+                <td class="mono">{{environment}}</td>
+                <td class="num">{{total24h}}</td>
+                <td class="num">{{total7d}} {{#yesShare7d}}<span class="faint small">{{yesShare7d}}</span>{{/yesShare7d}}</td>
+                <td>{{#variants}}<span class="value mono">{{name}} <span class="muted">{{count}}</span></span> {{/variants}}</td>
+                <td class="muted">{{lastEvaluated}}</td>
+            </tr>
+            {{/environments}}
+            </tbody>
+        </table>
+    </div>
+    <div class="card-body usage-apps">
+        <p class="label">Apps</p>
+        {{^hasApps}}<p class="muted">No SDK has reported this toggle in the last 7 days.</p>{{/hasApps}}
+        {{#apps}}<span class="value"><span class="mono">{{appName}}</span> <span class="muted">{{environment}} · {{lastSeenText}}</span></span> {{/apps}}
+    </div>
+    {{/data}}
+</script>
+
+<script type="text/x-mustache" id="tpl-history">
+    {{#data}}
+    {{#empty}}<div class="card-body"><p class="muted">No changes recorded yet.</p></div>{{/empty}}
+    <ol class="history">
+        {{#events}}
+        <li class="history-item">
+            <div class="history-line">
+                <span class="strong">{{actorName}}</span>
+                <span>{{actionText}}</span>
+                {{#environment}}<span class="muted">in</span> <span class="mono">{{environment}}</span>{{/environment}}
+                <span class="spacer"></span>
+                <span class="faint small" title="{{#dateTime}}{{occurredAt}}{{/dateTime}}">{{when}}</span>
+            </div>
+            {{#hasDetails}}
+            <details class="history-details">
+                <summary class="link small">Details</summary>
+                <div class="diff">
+                    <div><p class="label">Before</p><pre class="code">{{beforeJson}}{{^beforeJson}}—{{/beforeJson}}</pre></div>
+                    <div><p class="label">After</p><pre class="code">{{afterJson}}{{^afterJson}}—{{/afterJson}}</pre></div>
+                </div>
+            </details>
+            {{/hasDetails}}
+        </li>
+        {{/events}}
+    </ol>
+    <div class="card-footer"><a class="link small" href="{{auditUrl}}">Full history in the audit log →</a></div>
+    {{/data}}
+</script>
+
+<dialog class="dialog" x-data="featureEditor" @feature-editor.window="open()">
+    <form @submit.prevent="save()" novalidate>
+        <div class="card-header">
+            <h2 class="card-title">Edit toggle</h2>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="$root.close()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="card-body">
+            <label class="field">
+                <span class="label">Description</span>
+                <textarea class="input textarea" rows="3" maxlength="1000" x-model="description"></textarea>
+            </label>
+            <label class="field">
+                <span class="label">Type</span>
+                <select class="input select" x-model="type">
+                    <template x-for="(label, value) in types" :key="value"><option :value="value" x-text="label" :selected="value === type"></option></template>
+                </select>
+            </label>
+            <label class="check"><input type="checkbox" x-model="stale"> Stale <span class="info" tabindex="0" data-tip="Due for clean-up. SDKs receive the flag; the toggle list shows it.">?</span></label>
+            <label class="check"><input type="checkbox" x-model="impressionData"> Impression data <span class="info" tabindex="0" data-tip="SDKs emit an impression event each time it is evaluated.">?</span></label>
+            <div class="alert alert-danger" x-show="problem">
+                <div class="alert-body">
+                    <p class="alert-title" x-text="problem && problem.title"></p>
+                    <p x-show="problem && problem.detail" x-text="problem && problem.detail"></p>
+                    <pre class="code" x-show="validationText()" x-text="validationText()"></pre>
+                </div>
+            </div>
+        </div>
+        <div class="card-footer">
+            <button type="button" class="btn" @click="$root.close()">Cancel</button>
+            <button type="submit" class="btn btn-primary" :disabled="saving"><span class="spinner" x-show="saving"></span>Save</button>
+        </div>
+    </form>
+</dialog>
+
 <script type="text/x-mustache" id="tpl-feature">
     {{#data}}
     <div class="stack">
@@ -245,23 +335,31 @@
             <div class="row">
                 <span class="badge">{{#typeLabel}}{{type}}{{/typeLabel}}</span>
                 <span class="badge">project: {{project}}</span>
-                <span class="faint small">Created {{#date}}{{createdAt}}{{/date}} · Modified {{#dateTime}}{{lastModifiedAt}}{{/dateTime}}</span>
+                {{#stale}}<span class="badge badge-warning" title="Marked stale: due for clean-up">Stale</span>{{/stale}}
+                {{^stale}}{{#unused}}<span class="badge badge-warning" title="No SDK has reported evaluating it for 30 days">Unused</span>{{/unused}}{{/stale}}
+                {{#impressionData}}<span class="badge" title="SDKs emit impression events for it">Impression data</span>{{/impressionData}}
+                <span class="faint small">Created {{#date}}{{createdAt}}{{/date}} · Modified {{#dateTime}}{{lastModifiedAt}}{{/dateTime}} · Evaluated {{lastEvaluated}}</span>
             </div>
             {{#description}}<p class="muted" style="margin-top: 4px">{{description}}</p>{{/description}}
         </div>
-        <a class="btn btn-sm" href="/playground.html?feature={{name}}">Try in playground</a>
+        <div class="row">
+            {{#canWriteAny}}<button type="button" class="btn btn-sm" onclick="openFeatureEditor()">Edit</button>{{/canWriteAny}}
+            <a class="btn btn-sm" href="/playground.html?feature={{encodedName}}">Try in playground</a>
+        </div>
     </div>
 
     {{#environments}}
     <section class="card env-card">
         <div class="env-head">
             <button type="button" class="switch switch-lg" role="switch" aria-checked="{{enabled}}" aria-label="Toggle in {{name}}"
+                    {{^canWrite}}disabled title="Read-only: needs feature:write:{{name}}"{{/canWrite}}
                     hx-post="/api/admin/features/{{feature}}/environments/{{name}}/{{#enabled}}off{{/enabled}}{{^enabled}}on{{/enabled}}"
                     hx-confirm="Turn {{feature}} {{#enabled}}off{{/enabled}}{{^enabled}}on{{/enabled}} in {{name}}? SDKs pick it up on their next poll."
                     data-confirm-label="{{#enabled}}Turn off{{/enabled}}{{^enabled}}Turn on{{/enabled}}"
                     hx-ext="json-view" data-template="tpl-feature" data-prepare="feature" hx-target="#feature"></button>
             <h2 class="env-name mono">{{name}}</h2>
             <span class="badge {{stateClass}}">{{stateLabel}}</span>
+            {{^canWrite}}<span class="badge" title="Changing {{name}} needs feature:write or feature:write:{{name}}">Read-only</span>{{/canWrite}}
         </div>
         <div class="env-body">
             <div class="env-column">
@@ -269,7 +367,7 @@
                     <h3 class="block-title">Strategies</h3>
                     <span class="info" tabindex="0" data-tip="Who gets the toggle. It's on when any active strategy matches; with none, it's on for everyone.">?</span>
                     <span class="spacer"></span>
-                    <button type="button" class="btn btn-sm" onclick="openStrategyEditor('{{name}}')">Add</button>
+                    {{#canWrite}}<button type="button" class="btn btn-sm" onclick="openStrategyEditor('{{name}}')">Add</button>{{/canWrite}}
                 </div>
                 {{^hasStrategies}}<p class="muted">None: on for everyone</p>{{/hasStrategies}}
                 {{#hasStrategies}}
@@ -291,6 +389,7 @@
                             <p class="strategy-variants">{{#variantItems}}<span class="value"><span class="swatch {{color}}"></span><span class="mono">{{name}}</span> <span class="muted">{{percent}}</span></span>{{/variantItems}}</p>
                             {{/variantItems.length}}
                         </div>
+                        {{#canWrite}}
                         <div class="strategy-actions">
                             <button type="button" class="btn btn-ghost btn-icon btn-sm" onclick="openStrategyEditor('{{env}}', '{{id}}')" aria-label="Edit strategy" title="Edit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                             <button type="button" class="btn btn-ghost btn-icon btn-sm btn-danger" aria-label="Delete strategy" title="Delete"
@@ -298,6 +397,7 @@
                                     hx-confirm="Delete the {{label}} strategy in {{env}}?" data-confirm-label="Delete strategy"
                                     hx-ext="json-view" data-template="tpl-feature" data-prepare="feature" hx-target="#feature"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>
                         </div>
+                        {{/canWrite}}
                     </li>
                     {{/strategies}}
                 </ol>
@@ -309,7 +409,7 @@
                     <h3 class="block-title">Variants</h3>
                     <span class="info" tabindex="0" data-tip="Which version a user gets: picked by weight, sticky per user. A matching strategy's own variants take precedence.">?</span>
                     <span class="spacer"></span>
-                    <button type="button" class="btn btn-sm" onclick="openVariantsEditor('{{name}}')">{{#hasVariants}}Edit{{/hasVariants}}{{^hasVariants}}Add{{/hasVariants}}</button>
+                    {{#canWrite}}<button type="button" class="btn btn-sm" onclick="openVariantsEditor('{{name}}')">{{#hasVariants}}Edit{{/hasVariants}}{{^hasVariants}}Add{{/hasVariants}}</button>{{/canWrite}}
                 </div>
                 {{^hasVariants}}<p class="muted">None</p>{{/hasVariants}}
                 {{#hasVariants}}
@@ -332,6 +432,27 @@
         </div>
     </section>
     {{/environments}}
+
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">Usage</h2>
+            <span class="info" tabindex="0" data-tip="Evaluations reported by SDKs through their metrics, last 7 days.">?</span>
+        </div>
+        <div hx-get="/api/admin/features/{{encodedName}}/usage" hx-trigger="load" hx-ext="json-view" data-template="tpl-usage" data-prepare="usage">
+            <div class="card-body"><div class="skeleton" style="height: 80px"></div></div>
+        </div>
+    </section>
+
+    {{#canReadAudit}}
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">History</h2>
+        </div>
+        <div hx-get="/api/admin/audit?targetType=FEATURE&amp;target={{encodedName}}&amp;limit=20" hx-trigger="load" hx-ext="json-view" data-template="tpl-history" data-prepare="history">
+            <div class="card-body"><div class="skeleton" style="height: 80px"></div></div>
+        </div>
+    </section>
+    {{/canReadAudit}}
 
     <details class="card code-card">
         <summary class="card-header">
@@ -375,16 +496,19 @@ unleash.getVariant("{{name}}").payload;</pre>
         </div>
     </details>
 
+    {{#canArchive}}
     <section class="card" style="border-color: color-mix(in srgb, var(--danger) 30%, var(--border))">
         <div class="card-body" style="flex-direction: row; align-items: center; flex-wrap: wrap">
             <div style="flex: 1; min-width: 220px">
-                <p class="strong">Delete this toggle</p>
-                <p class="muted small">SDKs will treat <span class="mono">{{name}}</span> as unknown, which evaluates to off.</p>
+                <p class="strong">Archive this toggle</p>
+                <p class="muted small">SDKs will treat <span class="mono">{{name}}</span> as unknown, which evaluates to off. You can restore it from the archive.</p>
             </div>
-            <button class="btn btn-danger" hx-delete="/api/admin/features/{{name}}" data-confirm-label="Delete toggle" hx-confirm="Delete {{name}}? This cannot be undone."
-                    hx-on::after-request="if (event.detail.successful) window.location.href = '/'">Delete toggle</button>
+            <button class="btn btn-danger" hx-delete="/api/admin/features/{{encodedName}}" data-confirm-label="Archive toggle"
+                    hx-confirm="Archive {{name}}? SDKs in every environment will see it as off."
+                    hx-on::after-request="if (event.detail.successful) window.location.href = '/archive.html'">Archive toggle</button>
         </div>
     </section>
+    {{/canArchive}}
     </div>
     {{/data}}
 </script>

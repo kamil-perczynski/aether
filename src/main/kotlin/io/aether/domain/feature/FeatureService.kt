@@ -1,6 +1,10 @@
 package io.aether.domain.feature
 
 import io.aether.domain.Transactions
+import io.aether.domain.audit.Actor
+import io.aether.domain.audit.AuditAction
+import io.aether.domain.audit.AuditLog
+import io.aether.domain.audit.AuditTargetType
 import io.aether.domain.environment.EnvironmentRepo
 import io.aether.domain.evaluation.EvaluationContext
 import io.aether.domain.evaluation.FeatureEvaluator
@@ -18,6 +22,7 @@ class FeatureService(
     private val featureRepo: FeatureRepo,
     private val environmentRepo: EnvironmentRepo,
     private val featureEvaluator: FeatureEvaluator,
+    private val auditLog: AuditLog,
     private val transactions: Transactions,
 ) {
 
@@ -35,38 +40,93 @@ class FeatureService(
         }
     }
 
-    suspend fun create(command: FeatureCreate): Feature {
+    suspend fun findArchived(): List<Feature> {
+        log.debug("Finding archived features")
+        return transactions.inTransaction {
+            featureRepo.findArchived()
+        }
+    }
+
+    suspend fun create(command: FeatureCreate, actor: Actor): Feature {
         log.info("Creating feature {} of type {}", command.name, command.type ?: DEFAULT_TYPE)
         return transactions.inTransaction {
-            if (featureRepo.tryFind(command.name) != null) {
+            if (featureRepo.tryFindAny(command.name) != null) {
                 throw ErrorCodeException(FeatureErrorCode.FEATURE_EXISTS)
             }
             val now = OffsetDateTime.now()
-            val feature = Feature(
-                name = command.name,
-                project = DEFAULT_PROJECT,
-                description = command.description?.takeIf { it.isNotBlank() },
-                type = command.type ?: DEFAULT_TYPE,
-                stale = false,
-                impressionData = false,
-                environments = environmentRepo.findAll().map {
-                    FeatureEnvironment(it.name, enabled = false, strategies = emptyList(), variants = emptyList())
-                },
-                createdAt = now,
-                lastModifiedAt = now,
+            val feature = featureRepo.create(
+                Feature(
+                    name = command.name,
+                    project = DEFAULT_PROJECT,
+                    description = command.description?.takeIf { it.isNotBlank() },
+                    type = command.type ?: DEFAULT_TYPE,
+                    stale = false,
+                    impressionData = false,
+                    environments = environmentRepo.findAll().map {
+                        FeatureEnvironment(it.name, enabled = false, strategies = emptyList(), variants = emptyList())
+                    },
+                    createdAt = now,
+                    lastModifiedAt = now,
+                    archivedAt = null,
+                )
             )
-            featureRepo.create(feature)
+            auditLog.record(actor, AuditAction.FEATURE_CREATED, AuditTargetType.FEATURE, feature.name, after = details(feature))
+            feature
         }
     }
 
-    suspend fun delete(name: String) {
-        log.info("Deleting feature {}", name)
+    suspend fun update(name: String, command: FeatureUpdate, actor: Actor): Feature {
+        log.info("Updating feature {}", name)
+        return transactions.inTransaction {
+            val feature = featureRepo.find(name)
+            val changed = feature.copy(
+                description = if (command.description == null) feature.description else command.description.trim().takeIf { it.isNotEmpty() },
+                type = command.type ?: feature.type,
+                stale = command.stale ?: feature.stale,
+                impressionData = command.impressionData ?: feature.impressionData,
+            )
+            if (details(changed) == details(feature)) {
+                feature
+            } else {
+                val updated = featureRepo.update(changed.copy(lastModifiedAt = OffsetDateTime.now()))
+                auditLog.record(actor, AuditAction.FEATURE_UPDATED, AuditTargetType.FEATURE, name, before = details(feature), after = details(updated))
+                updated
+            }
+        }
+    }
+
+    // SDKs no longer receive archived toggles, so they evaluate them as unknown: off
+    suspend fun archive(name: String, actor: Actor) {
+        log.info("Archiving feature {}", name)
         transactions.inTransaction {
-            featureRepo.delete(featureRepo.find(name))
+            val feature = featureRepo.find(name)
+            val now = OffsetDateTime.now()
+            featureRepo.update(feature.copy(archivedAt = now, lastModifiedAt = now))
+            auditLog.record(actor, AuditAction.FEATURE_ARCHIVED, AuditTargetType.FEATURE, name)
         }
     }
 
-    suspend fun setEnabled(name: String, environment: String, enabled: Boolean): Feature {
+    suspend fun restore(name: String, actor: Actor): Feature {
+        log.info("Restoring feature {}", name)
+        return transactions.inTransaction {
+            val feature = featureRepo.findArchived(name)
+            val restored = featureRepo.update(feature.copy(archivedAt = null, lastModifiedAt = OffsetDateTime.now()))
+            auditLog.record(actor, AuditAction.FEATURE_RESTORED, AuditTargetType.FEATURE, name)
+            restored
+        }
+    }
+
+    // Only archived toggles can be deleted, so a delete never surprises running SDKs
+    suspend fun delete(name: String, actor: Actor) {
+        log.info("Deleting archived feature {}", name)
+        transactions.inTransaction {
+            val feature = featureRepo.findArchived(name)
+            featureRepo.delete(feature)
+            auditLog.record(actor, AuditAction.FEATURE_DELETED, AuditTargetType.FEATURE, name, before = details(feature))
+        }
+    }
+
+    suspend fun setEnabled(name: String, environment: String, enabled: Boolean, actor: Actor): Feature {
         log.info("Turning feature {} {} in {}", name, if (enabled) "on" else "off", environment)
         return transactions.inTransaction {
             val feature = featureRepo.find(name)
@@ -74,12 +134,15 @@ class FeatureService(
             if (state.enabled == enabled) {
                 feature
             } else {
-                featureRepo.update(feature.withState(state.copy(enabled = enabled), OffsetDateTime.now()))
+                val updated = featureRepo.update(feature.withState(state.copy(enabled = enabled), OffsetDateTime.now()))
+                val action = if (enabled) AuditAction.FEATURE_ENABLED else AuditAction.FEATURE_DISABLED
+                auditLog.record(actor, action, AuditTargetType.FEATURE, name, environment = state.environment)
+                updated
             }
         }
     }
 
-    suspend fun addStrategy(name: String, environment: String, command: StrategyWrite): Feature {
+    suspend fun addStrategy(name: String, environment: String, command: StrategyWrite, actor: Actor): Feature {
         log.info("Adding {} strategy to feature {} in {}", command.name, name, environment)
         return transactions.inTransaction {
             val feature = featureRepo.find(name)
@@ -87,11 +150,13 @@ class FeatureService(
             val nextSortOrder = (state.strategies.maxOfOrNull { it.sortOrder } ?: -1) + 1
             val strategy = StrategyRules.build(UUID.randomUUID(), command, feature.name, nextSortOrder)
             val strategies = (state.strategies + strategy).sortedBy { it.sortOrder }
-            featureRepo.update(feature.withState(state.copy(strategies = strategies), OffsetDateTime.now()))
+            val updated = featureRepo.update(feature.withState(state.copy(strategies = strategies), OffsetDateTime.now()))
+            auditLog.record(actor, AuditAction.STRATEGY_ADDED, AuditTargetType.FEATURE, name, environment = state.environment, after = strategy)
+            updated
         }
     }
 
-    suspend fun updateStrategy(name: String, environment: String, strategyId: UUID, command: StrategyWrite): Feature {
+    suspend fun updateStrategy(name: String, environment: String, strategyId: UUID, command: StrategyWrite, actor: Actor): Feature {
         log.info("Updating strategy {} of feature {} in {}", strategyId, name, environment)
         return transactions.inTransaction {
             val feature = featureRepo.find(name)
@@ -99,28 +164,40 @@ class FeatureService(
             val existing = findStrategy(state, strategyId)
             val strategy = StrategyRules.build(existing.id, command, feature.name, existing.sortOrder)
             val strategies = state.strategies.map { if (it.id == strategyId) strategy else it }.sortedBy { it.sortOrder }
-            featureRepo.update(feature.withState(state.copy(strategies = strategies), OffsetDateTime.now()))
+            val updated = featureRepo.update(feature.withState(state.copy(strategies = strategies), OffsetDateTime.now()))
+            auditLog.record(
+                actor, AuditAction.STRATEGY_UPDATED, AuditTargetType.FEATURE, name,
+                environment = state.environment, before = existing, after = strategy,
+            )
+            updated
         }
     }
 
-    suspend fun deleteStrategy(name: String, environment: String, strategyId: UUID): Feature {
+    suspend fun deleteStrategy(name: String, environment: String, strategyId: UUID, actor: Actor): Feature {
         log.info("Deleting strategy {} of feature {} in {}", strategyId, name, environment)
         return transactions.inTransaction {
             val feature = featureRepo.find(name)
             val state = feature.stateIn(environmentRepo.find(environment).name)
-            findStrategy(state, strategyId)
+            val existing = findStrategy(state, strategyId)
             val strategies = state.strategies.filter { it.id != strategyId }
-            featureRepo.update(feature.withState(state.copy(strategies = strategies), OffsetDateTime.now()))
+            val updated = featureRepo.update(feature.withState(state.copy(strategies = strategies), OffsetDateTime.now()))
+            auditLog.record(actor, AuditAction.STRATEGY_DELETED, AuditTargetType.FEATURE, name, environment = state.environment, before = existing)
+            updated
         }
     }
 
-    suspend fun setVariants(name: String, environment: String, commands: List<VariantWrite>): Feature {
+    suspend fun setVariants(name: String, environment: String, commands: List<VariantWrite>, actor: Actor): Feature {
         log.info("Setting {} variants of feature {} in {}", commands.size, name, environment)
         return transactions.inTransaction {
             val feature = featureRepo.find(name)
             val state = feature.stateIn(environmentRepo.find(environment).name)
             val variants = VariantRules.build(commands, allowOverrides = true)
-            featureRepo.update(feature.withState(state.copy(variants = variants), OffsetDateTime.now()))
+            val updated = featureRepo.update(feature.withState(state.copy(variants = variants), OffsetDateTime.now()))
+            auditLog.record(
+                actor, AuditAction.VARIANTS_UPDATED, AuditTargetType.FEATURE, name,
+                environment = state.environment, before = state.variants, after = variants,
+            )
+            updated
         }
     }
 
@@ -196,6 +273,16 @@ class FeatureService(
             enabled = state.enabled && (state.strategies.isEmpty() || active.isNotEmpty()),
             strategies = if (state.strategies.isEmpty()) listOf(DEFAULT_STRATEGY) else active,
             variants = state.variants,
+        )
+    }
+
+    // What the audit log shows for toggle-level changes
+    private fun details(feature: Feature): Map<String, Any?> {
+        return mapOf(
+            "description" to feature.description,
+            "type" to feature.type,
+            "stale" to feature.stale,
+            "impressionData" to feature.impressionData,
         )
     }
 

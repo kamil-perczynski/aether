@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Archived toggles · aether</title>
+    <link rel="icon" href="/ui/img/logo-96.jpeg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="/ui/app.css">
+    <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/mustache@4.2.0/mustache.min.js" integrity="sha384-WASZCYHGuIg0bwkJEH65mhmbKS1x4/VKI2bzElPKmL5B3e0UaH45nIdqOm+BUuRA" crossorigin="anonymous"></script>
+    <script src="/ui/app.js"></script>
+</head>
+<body>
+<div class="sidebar-placeholder" hx-get="/ui/nav.html" hx-trigger="load" hx-swap="outerHTML"></div>
+
+<main class="page">
+    <a href="/" class="back">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        Feature toggles
+    </a>
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Archived toggles</h1>
+            <p class="page-subtitle">SDKs see these as unknown, which is off. Restore one to bring back its configuration.</p>
+        </div>
+    </div>
+
+    <div id="archive" hx-get="/api/admin/archive" hx-trigger="load, archive-changed from:body" hx-ext="json-view"
+         data-template="tpl-archive" data-prepare="archive">
+        <div class="skeleton" style="height: 200px"></div>
+    </div>
+</main>
+
+<script>
+    preparers.archive = function (features) {
+        features.forEach(function (feature) {
+            feature.encodedName = encodeURIComponent(feature.name);
+            feature.archivedAgo = timeAgo(feature.archivedAt);
+        });
+        return { items: features };
+    };
+</script>
+
+<script type="text/x-mustache" id="tpl-archive">
+    {{#data}}
+    {{^items.length}}
+    <div class="card"><div class="empty"><p class="muted">Nothing archived.</p></div></div>
+    {{/items.length}}
+    {{#items.length}}
+    <div class="card table-wrap">
+        <table class="table">
+            <thead><tr><th>Name</th><th>Type</th><th>Archived</th><th></th></tr></thead>
+            <tbody>
+            {{#items}}
+            <tr>
+                <td>
+                    <div class="stack-sm" style="gap: 4px">
+                        <span class="mono strong">{{name}}</span>
+                        {{#description}}<span class="flag-desc">{{description}}</span>{{/description}}
+                    </div>
+                </td>
+                <td><span class="badge">{{#typeLabel}}{{type}}{{/typeLabel}}</span></td>
+                <td class="muted" title="{{#dateTime}}{{archivedAt}}{{/dateTime}}">{{archivedAgo}}</td>
+                <td class="row" style="justify-content: flex-end">
+                    <button class="btn btn-sm" hx-post="/api/admin/features/{{encodedName}}/restore" hx-swap="none"
+                            hx-confirm="Restore {{name}}? It comes back with its previous strategies and states." data-confirm-label="Restore"
+                            hx-on::after-request="if (event.detail.successful) { toast('Restored {{name}}'); htmx.trigger(document.body, 'archive-changed'); } else { toast('Restore failed: ' + event.detail.xhr.status); }">Restore</button>
+                    <button class="btn btn-sm btn-danger" hx-delete="/api/admin/archive/{{encodedName}}" hx-swap="none"
+                            hx-confirm="Permanently delete {{name}}? This cannot be undone." data-confirm-label="Delete permanently"
+                            hx-on::after-request="if (event.detail.successful) { toast('Deleted {{name}}'); htmx.trigger(document.body, 'archive-changed'); } else { toast('Delete failed: ' + event.detail.xhr.status); }">Delete</button>
+                </td>
+            </tr>
+            {{/items}}
+            </tbody>
+        </table>
+    </div>
+    {{/items.length}}
+    {{/data}}
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ import io.aether.AetherIT
 import io.aether.EDITORS
 import io.aether.READERS
 import io.aether.api.dto.FeatureCreateDto
+import io.aether.domain.TEST_ACTOR
 import io.aether.domain.feature.FeatureService
 import io.aether.domain.featureCreate
 import io.aether.domain.uniqueName
@@ -150,7 +151,7 @@ class AuthorizationIT : AetherIT() {
     fun `should allow editors to switch toggles but not to see API tokens`() {
         runTest {
             // given a toggle
-            val feature = featureService.create(featureCreate())
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
 
             // when an editor switches it on and lists API tokens
             val switchResponse = anonymousHttpClient.post("/api/admin/features/${feature.name}/environments/development/on") {

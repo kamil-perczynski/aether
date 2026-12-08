@@ -1,6 +1,10 @@
 package io.aether.domain.environment
 
 import io.aether.domain.Transactions
+import io.aether.domain.audit.Actor
+import io.aether.domain.audit.AuditAction
+import io.aether.domain.audit.AuditLog
+import io.aether.domain.audit.AuditTargetType
 import io.aether.domain.token.ApiTokenRepo
 import io.github.ktor_batterypack.core.exception.ErrorCodeException
 import org.koin.core.annotation.Singleton
@@ -12,6 +16,7 @@ private val log = LoggerFactory.getLogger(EnvironmentService::class.java)
 class EnvironmentService(
     private val environmentRepo: EnvironmentRepo,
     private val apiTokenRepo: ApiTokenRepo,
+    private val auditLog: AuditLog,
     private val transactions: Transactions,
 ) {
 
@@ -30,7 +35,7 @@ class EnvironmentService(
     }
 
     // Existing toggles need no rows for the new environment: missing state counts as off
-    suspend fun create(command: EnvironmentCreate): Environment {
+    suspend fun create(command: EnvironmentCreate, actor: Actor): Environment {
         log.info("Creating environment {} of type {}", command.name, command.type)
         return transactions.inTransaction {
             if (environmentRepo.tryFind(command.name) != null) {
@@ -38,21 +43,25 @@ class EnvironmentService(
             }
             val sortOrder = command.sortOrder
                 ?: ((environmentRepo.findAll().maxOfOrNull { it.sortOrder } ?: 0) + 1)
-            environmentRepo.create(Environment(name = command.name, type = command.type, sortOrder = sortOrder))
+            val environment = environmentRepo.create(Environment(name = command.name, type = command.type, sortOrder = sortOrder))
+            auditLog.record(actor, AuditAction.ENVIRONMENT_CREATED, AuditTargetType.ENVIRONMENT, environment.name, after = environment)
+            environment
         }
     }
 
     // No renames: API token secrets embed the environment name
-    suspend fun update(name: String, command: EnvironmentUpdate): Environment {
+    suspend fun update(name: String, command: EnvironmentUpdate, actor: Actor): Environment {
         log.info("Updating environment {} to type {} and sort order {}", name, command.type, command.sortOrder)
         return transactions.inTransaction {
             val environment = environmentRepo.find(name)
-            environmentRepo.update(environment.copy(type = command.type, sortOrder = command.sortOrder))
+            val updated = environmentRepo.update(environment.copy(type = command.type, sortOrder = command.sortOrder))
+            auditLog.record(actor, AuditAction.ENVIRONMENT_UPDATED, AuditTargetType.ENVIRONMENT, name, before = environment, after = updated)
+            updated
         }
     }
 
     // The database would cascade to tokens; refuse instead so SDKs don't silently lose access
-    suspend fun delete(name: String) {
+    suspend fun delete(name: String, actor: Actor) {
         log.info("Deleting environment {}", name)
         transactions.inTransaction {
             val environment = environmentRepo.find(name)
@@ -60,6 +69,7 @@ class EnvironmentService(
                 throw ErrorCodeException(EnvironmentErrorCode.ENVIRONMENT_HAS_TOKENS)
             }
             environmentRepo.delete(environment)
+            auditLog.record(actor, AuditAction.ENVIRONMENT_DELETED, AuditTargetType.ENVIRONMENT, name, before = environment)
         }
     }
 }

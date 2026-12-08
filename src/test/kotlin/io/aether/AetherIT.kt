@@ -30,6 +30,7 @@ import tools.jackson.module.kotlin.KotlinModule
 const val ADMINS = "admins"
 const val EDITORS = "editors"
 const val READERS = "readers"
+const val DEVELOPERS = "developers"
 
 // The database is shared and never cleaned: every test creates its own uniquely named resources
 @OptIn(ExperimentalKtorApi::class)
@@ -94,6 +95,7 @@ open class AetherIT {
             val adminToken = openIdTestKeys.accessToken {
                 subject = "test-admin"
                 claim("cognito:groups", listOf(ADMINS))
+                claim("username", "admin")
             }
             httpClient = testHttpClient(baseUrl, adminToken)
             anonymousHttpClient = testHttpClient(baseUrl, null)

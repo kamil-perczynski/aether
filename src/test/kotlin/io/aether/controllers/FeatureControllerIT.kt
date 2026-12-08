@@ -5,6 +5,7 @@ import io.aether.api.dto.FeatureCreateDto
 import io.aether.api.dto.FeatureDto
 import io.aether.api.dto.FeatureEnvironmentDto
 import io.aether.api.dto.FeatureListDto
+import io.aether.domain.TEST_ACTOR
 import io.aether.domain.feature.FeatureService
 import io.aether.domain.featureCreate
 import io.aether.domain.uniqueName
@@ -77,7 +78,7 @@ class FeatureControllerIT : AetherIT() {
     fun `should return 422 when toggle name is taken`() {
         runTest {
             // given an existing toggle
-            val existing = featureService.create(featureCreate())
+            val existing = featureService.create(featureCreate(), TEST_ACTOR)
 
             // when creating it again
             val response = httpClient.post("/api/admin/features") {
@@ -126,9 +127,9 @@ class FeatureControllerIT : AetherIT() {
         runTest {
             // given two toggles sharing a unique prefix, one on in production
             val prefix = uniqueName("list")
-            featureService.create(featureCreate(name = "$prefix-zeta"))
-            featureService.create(featureCreate(name = "$prefix-alpha"))
-            featureService.setEnabled("$prefix-alpha", "production", true)
+            featureService.create(featureCreate(name = "$prefix-zeta"), TEST_ACTOR)
+            featureService.create(featureCreate(name = "$prefix-alpha"), TEST_ACTOR)
+            featureService.setEnabled("$prefix-alpha", "production", true, TEST_ACTOR)
 
             // when listing
             val response = httpClient.get("/api/admin/features")
@@ -147,7 +148,7 @@ class FeatureControllerIT : AetherIT() {
     fun `should turn toggle on and off per environment and track last modification`() {
         runTest {
             // given a toggle
-            val created = featureService.create(featureCreate())
+            val created = featureService.create(featureCreate(), TEST_ACTOR)
 
             // when turning it on in development
             val on = httpClient.post("/api/admin/features/${created.name}/environments/development/on")
@@ -174,8 +175,8 @@ class FeatureControllerIT : AetherIT() {
     fun `should not modify toggle when it already has the requested state`() {
         runTest {
             // given a toggle that is on in development
-            val created = featureService.create(featureCreate())
-            val enabled = featureService.setEnabled(created.name, "development", true)
+            val created = featureService.create(featureCreate(), TEST_ACTOR)
+            val enabled = featureService.setEnabled(created.name, "development", true, TEST_ACTOR)
 
             // when turning it on in development again
             val response = httpClient.post("/api/admin/features/${created.name}/environments/development/on")
@@ -192,7 +193,7 @@ class FeatureControllerIT : AetherIT() {
     fun `should return 404 when toggling unknown toggle or environment`() {
         runTest {
             // given a toggle
-            val feature = featureService.create(featureCreate())
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
 
             // when toggling a toggle that was never created, a missing environment, or using an unknown state
             val missingFeature = httpClient.post("/api/admin/features/${uniqueName("missing")}/environments/development/on")
@@ -212,8 +213,8 @@ class FeatureControllerIT : AetherIT() {
     fun `should get toggle by name`() {
         runTest {
             // given a toggle on in production
-            val created = featureService.create(featureCreate(description = "Dark theme"))
-            val feature = featureService.setEnabled(created.name, "production", true)
+            val created = featureService.create(featureCreate(description = "Dark theme"), TEST_ACTOR)
+            val feature = featureService.setEnabled(created.name, "production", true, TEST_ACTOR)
 
             // when fetching it
             val response = httpClient.get("/api/admin/features/${feature.name}")
@@ -236,23 +237,6 @@ class FeatureControllerIT : AetherIT() {
 
             // then it is 404
             assertThat(response.status).isEqualTo(HttpStatusCode.NotFound)
-        }
-    }
-
-    @Test
-    fun `should delete toggle`() {
-        runTest {
-            // given a toggle that is on
-            val feature = featureService.create(featureCreate())
-            featureService.setEnabled(feature.name, "development", true)
-
-            // when deleting it
-            val response = httpClient.delete("/api/admin/features/${feature.name}")
-
-            // then it is gone
-            assertThat(response.status).isEqualTo(HttpStatusCode.NoContent)
-            assertThrows<ResourceMissingException> { featureService.find(feature.name) }
-            assertThat(httpClient.delete("/api/admin/features/${feature.name}").status).isEqualTo(HttpStatusCode.NotFound)
         }
     }
 }

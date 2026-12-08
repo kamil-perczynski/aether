@@ -32,16 +32,27 @@ oidc:
 authz:
   jwt:
     groupsClaim: cognito:groups
+  # feature:write covers every environment; feature:write:<environment> grants one. Archiving, restoring and
+  # deleting toggles affect all environments, so they need plain feature:write.
+  # feature:export and feature:import (or feature:import:<environment>) govern Unleash-format export and import.
   groups:
     readers:
       permissions:
         - feature:read
         - environment:read
+        - audit:read
+    developers:
+      permissions:
+        - feature:read
+        - feature:write:development
+        - environment:read
+        - audit:read
     editors:
       permissions:
         - feature:read
         - feature:write
         - environment:read
+        - audit:read
     admins:
       permissions:
         - feature:read
@@ -50,3 +61,6 @@ authz:
         - environment:write
         - api-token:read
         - api-token:write
+        - audit:read
+        - feature:export
+        - feature:import

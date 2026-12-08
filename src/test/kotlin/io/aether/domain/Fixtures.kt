@@ -1,5 +1,6 @@
 package io.aether.domain
 
+import io.aether.domain.audit.Actor
 import io.aether.domain.feature.Constraint
 import io.aether.domain.feature.ConstraintOperator
 import io.aether.domain.feature.FeatureCreate
@@ -14,6 +15,8 @@ import io.aether.domain.feature.WeightType
 import io.aether.domain.token.ApiTokenCreate
 import io.aether.domain.token.ApiTokenType
 import java.util.UUID
+
+val TEST_ACTOR = Actor(id = "test", name = "test")
 
 fun uniqueName(prefix: String): String {
     return "$prefix-${UUID.randomUUID().toString().take(8)}"

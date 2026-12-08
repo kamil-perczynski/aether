@@ -18,8 +18,9 @@ import io.aether.domain.feature.VariantOverride
 import io.aether.domain.feature.VariantPayload
 import io.aether.domain.feature.VariantWrite
 import io.aether.domain.feature.WeightType
+import java.time.OffsetDateTime
 
-fun toFeatureDto(feature: Feature): FeatureDto {
+fun toFeatureDto(feature: Feature, lastEvaluatedAt: OffsetDateTime?): FeatureDto {
     return FeatureDto(
         name = feature.name,
         project = feature.project,
@@ -37,6 +38,8 @@ fun toFeatureDto(feature: Feature): FeatureDto {
         },
         createdAt = feature.createdAt,
         lastModifiedAt = feature.lastModifiedAt,
+        archivedAt = feature.archivedAt,
+        lastEvaluatedAt = lastEvaluatedAt,
     )
 }
 
@@ -98,7 +101,7 @@ fun toVariantWrite(dto: VariantDto): VariantWrite {
     )
 }
 
-private fun toConstraint(dto: ConstraintDto): Constraint {
+fun toConstraint(dto: ConstraintDto): Constraint {
     return Constraint(
         contextName = dto.contextName,
         operator = ConstraintOperator.valueOf(dto.operator),

@@ -26,6 +26,7 @@ object FeaturesTable : Table("features") {
     val impressionData = bool("impression_data")
     val createdAt = timestampWithTimeZone("created_at")
     val lastModifiedAt = timestampWithTimeZone("last_modified_at")
+    val archivedAt = timestampWithTimeZone("archived_at").nullable()
 
     override val primaryKey = PrimaryKey(name)
 }
@@ -79,4 +80,61 @@ object ApiTokensTable : Table("api_tokens") {
     val createdAt = timestampWithTimeZone("created_at")
 
     override val primaryKey = PrimaryKey(id)
+}
+
+object AuditEventsTable : Table("audit_events") {
+    val id = long("id").autoIncrement()
+    val occurredAt = timestampWithTimeZone("occurred_at")
+    val actorId = varchar("actor_id", 200)
+    val actorName = varchar("actor_name", 200)
+    val action = varchar("action", 50)
+    val targetType = varchar("target_type", 30)
+    val targetName = varchar("target_name", 200)
+    val environment = varchar("environment", 100).nullable()
+    val before = jsonb<Any>(
+        "before",
+        { exposedJsonMapper.writeValueAsString(it) },
+        { exposedJsonMapper.readValue(it) }
+    ).nullable()
+    val after = jsonb<Any>(
+        "after",
+        { exposedJsonMapper.writeValueAsString(it) },
+        { exposedJsonMapper.readValue(it) }
+    ).nullable()
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+object ClientInstancesTable : Table("client_instances") {
+    val appName = varchar("app_name", 200)
+    val instanceId = varchar("instance_id", 200)
+    val environment = varchar("environment", 100).references(EnvironmentsTable.name, onDelete = ReferenceOption.CASCADE)
+    val sdkVersion = varchar("sdk_version", 100).nullable()
+    val firstSeen = timestampWithTimeZone("first_seen")
+    val lastSeen = timestampWithTimeZone("last_seen")
+
+    override val primaryKey = PrimaryKey(appName, instanceId, environment)
+}
+
+object FeatureMetricsTable : Table("feature_metrics") {
+    val featureName = varchar("feature_name", 100).references(FeaturesTable.name, onDelete = ReferenceOption.CASCADE)
+    val environment = varchar("environment", 100).references(EnvironmentsTable.name, onDelete = ReferenceOption.CASCADE)
+    val appName = varchar("app_name", 200)
+    val hour = timestampWithTimeZone("hour")
+    val yes = long("yes")
+    val no = long("no")
+    val lastSeen = timestampWithTimeZone("last_seen")
+
+    override val primaryKey = PrimaryKey(featureName, environment, appName, hour)
+}
+
+object FeatureVariantMetricsTable : Table("feature_variant_metrics") {
+    val featureName = varchar("feature_name", 100).references(FeaturesTable.name, onDelete = ReferenceOption.CASCADE)
+    val environment = varchar("environment", 100).references(EnvironmentsTable.name, onDelete = ReferenceOption.CASCADE)
+    val appName = varchar("app_name", 200)
+    val hour = timestampWithTimeZone("hour")
+    val variant = varchar("variant", 100)
+    val count = long("count")
+
+    override val primaryKey = PrimaryKey(featureName, environment, appName, hour, variant)
 }

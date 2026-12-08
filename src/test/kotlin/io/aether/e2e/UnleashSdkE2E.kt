@@ -4,6 +4,7 @@ import io.aether.AetherIT
 import io.aether.api.dto.ApiTokenCreateDto
 import io.aether.api.dto.ApiTokenDto
 import io.aether.api.dto.FeatureCreateDto
+import io.aether.api.dto.FeatureUsageDto
 import io.aether.api.dto.FrontendTogglesDto
 import io.aether.domain.uniqueName
 import io.getunleash.DefaultUnleash
@@ -205,6 +206,33 @@ class UnleashSdkE2E : AetherIT() {
         return URLEncoder.encode(value, Charsets.UTF_8)
     }
 
+    @Test
+    fun `should record metrics sent by the Unleash SDK`() {
+        runBlocking {
+            // given a toggle on in development and an SDK that reports metrics every second
+            val name = createFeatureViaApi(uniqueName("e2e.metrics"))
+            switchViaApi(name, "development", "on")
+            val unleash = startSdk(createTokenViaApi("client", "development"), sendMetrics = true)
+
+            try {
+                // when the application evaluates it
+                repeat(5) { unleash.isEnabled(name) }
+
+                // then Aether shows the evaluations once the SDK has reported them
+                awaitUntil {
+                    runBlocking {
+                        httpClient.get("/api/admin/features/$name/usage").body<FeatureUsageDto>()
+                            .environments.single { it.environment == "development" }.last24h.yes >= 5
+                    }
+                }
+                val usage = httpClient.get("/api/admin/features/$name/usage").body<FeatureUsageDto>()
+                assertThat(usage.apps.map { it.appName }).containsExactly("aether-e2e")
+            } finally {
+                unleash.shutdown()
+            }
+        }
+    }
+
     private suspend fun createTokenViaApi(type: String, environment: String): String {
         val response = httpClient.post("/api/admin/api-tokens") {
             contentType(ContentType.Application.Json)
@@ -229,7 +257,11 @@ class UnleashSdkE2E : AetherIT() {
     }
 
     private fun startSdk(token: String): Unleash {
-        val config = UnleashConfig.builder()
+        return startSdk(token, sendMetrics = false)
+    }
+
+    private fun startSdk(token: String, sendMetrics: Boolean): Unleash {
+        val builder = UnleashConfig.builder()
             .appName("aether-e2e")
             .instanceId(uniqueName("instance"))
             .unleashAPI("$baseUrl/api/")
@@ -238,9 +270,12 @@ class UnleashSdkE2E : AetherIT() {
             .backupFile(Files.createTempFile("unleash-backup", ".json").toString())
             .synchronousFetchOnInitialisation(true)
             .fetchTogglesInterval(1)
-            .disableMetrics()
-            .build()
-        return DefaultUnleash(config)
+        if (sendMetrics) {
+            builder.sendMetricsInterval(1)
+        } else {
+            builder.disableMetrics()
+        }
+        return DefaultUnleash(builder.build())
     }
 
     private fun awaitUntil(condition: () -> Boolean) {

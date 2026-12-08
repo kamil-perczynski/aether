@@ -28,14 +28,38 @@ const VARIANT_COLORS = 6;
 const TOTAL_WEIGHT = 1000;
 
 let currentFeature = null;
+let currentMe = { permissions: [] };
+
+// The page loads once permissions are known, so read-only environments render read-only from the start.
+// htmx attaches its triggers on DOMContentLoaded, so the event must not fire before that.
+const domReady = new Promise(function (resolve) {
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", resolve);
+    } else {
+        resolve();
+    }
+});
+
+Promise.all([loadMe(), domReady]).then(function (results) {
+    currentMe = results[0];
+    htmx.trigger(document.body, "permissions-ready");
+});
 
 preparers.feature = function (feature) {
     currentFeature = JSON.parse(JSON.stringify(feature));
     prepareFeature(feature);
+    feature.canWriteAny = canWriteAny(currentMe);
+    feature.canArchive = hasPermission(currentMe, "feature:write");
+    feature.canReadAudit = hasPermission(currentMe, "audit:read");
+    feature.unused = isUnused(feature);
+    feature.lastEvaluated = timeAgo(feature.lastEvaluatedAt);
+    feature.encodedName = encodeURIComponent(feature.name);
     feature.environments.forEach(function (env) {
+        env.canWrite = canWriteIn(currentMe, env.name);
         env.strategies.forEach(function (strategy, index) {
             strategy.env = env.name;
             strategy.feature = feature.name;
+            strategy.canWrite = env.canWrite;
             strategy.label = strategyLabel(strategy.name);
             strategy.detail = strategyDetail(strategy, feature.name);
             strategy.rollout = strategy.name === "flexibleRollout" ? strategy.parameters.rollout : null;
@@ -139,6 +163,35 @@ function environmentOf(env) {
     return currentFeature.environments.find(function (e) { return e.name === env; });
 }
 
+preparers.usage = function (usage) {
+    usage.environments.forEach(function (env) {
+        env.total24h = formatCount(env.last24h.yes + env.last24h.no);
+        env.yes24h = formatCount(env.last24h.yes);
+        env.total7d = formatCount(env.last7d.yes + env.last7d.no);
+        env.yesShare7d = env.last7d.yes + env.last7d.no ? Math.round(100 * env.last7d.yes / (env.last7d.yes + env.last7d.no)) + "% on" : "";
+        env.variants = Object.keys(env.variants7d).map(function (name) { return { name: name, count: formatCount(env.variants7d[name]) }; });
+        env.lastEvaluated = timeAgo(env.lastEvaluatedAt);
+    });
+    usage.apps.forEach(function (app) { app.lastSeenText = timeAgo(app.lastSeen); });
+    usage.hasApps = usage.apps.length > 0;
+    return usage;
+};
+
+preparers.history = function (page) {
+    page.events.forEach(prepareAuditEvent);
+    page.empty = page.events.length === 0;
+    page.auditUrl = "/audit.html?targetType=FEATURE&target=" + encodeURIComponent(currentFeature.name);
+    return page;
+};
+
+function formatCount(value) {
+    return value >= 1000000 ? (value / 1000000).toFixed(1) + "M" : value >= 1000 ? (value / 1000).toFixed(1) + "k" : String(value);
+}
+
+function openFeatureEditor() {
+    window.dispatchEvent(new CustomEvent("feature-editor"));
+}
+
 // Called from the Mustache-rendered page; the Alpine dialogs listen for these
 function openStrategyEditor(env, strategyId) {
     window.dispatchEvent(new CustomEvent("strategy-editor", { detail: { env: env, strategyId: strategyId || null } }));
@@ -216,7 +269,7 @@ function previewWeights(rows) {
     const share = variable ? Math.floor((TOTAL_WEIGHT - fixed) / variable) : 0;
     let remainder = variable ? (TOTAL_WEIGHT - fixed) % variable : 0;
     return {
-        valid: variable ? fixed < TOTAL_WEIGHT : fixed === TOTAL_WEIGHT,
+        valid: variable ? fixed <= TOTAL_WEIGHT : fixed === TOTAL_WEIGHT,
         fixed: fixed,
         variable: variable,
         weights: rows.map(function (r) {
@@ -257,7 +310,7 @@ function variantEditing() {
             return {
                 valid: false,
                 text: "Fixed weights add up to " + preview.fixed / 10 + "%" +
-                    (preview.variable ? ": nothing left for the auto split" : ": they must add up to 100%")
+                    (preview.variable ? ": more than 100%" : ": they must add up to 100%")
             };
         },
 
@@ -356,6 +409,45 @@ document.addEventListener("alpine:init", function () {
                     : sendJson("POST", url, body));
             }
         });
+    });
+
+    Alpine.data("featureEditor", function () {
+        return {
+            types: TYPE_LABELS,
+            description: "",
+            type: "release",
+            stale: false,
+            impressionData: false,
+            saving: false,
+            problem: null,
+
+            open() {
+                this.description = currentFeature.description || "";
+                this.type = currentFeature.type;
+                this.stale = currentFeature.stale;
+                this.impressionData = currentFeature.impressionData;
+                this.problem = null;
+                this.$root.showModal();
+            },
+
+            save() {
+                this.saving = true;
+                this.problem = null;
+                const body = { description: this.description, type: this.type, stale: this.stale, impressionData: this.impressionData };
+                sendJson("PATCH", "/api/admin/features/" + encodeURIComponent(currentFeature.name), body).then((feature) => {
+                    this.$root.close();
+                    renderFeature(feature);
+                }).catch((problem) => {
+                    this.problem = problem || { title: "Request failed" };
+                }).finally(() => {
+                    this.saving = false;
+                });
+            },
+
+            validationText() {
+                return this.problem && this.problem.validation ? JSON.stringify(this.problem.validation, null, 2) : "";
+            }
+        };
     });
 
     Alpine.data("variantsEditor", function () {

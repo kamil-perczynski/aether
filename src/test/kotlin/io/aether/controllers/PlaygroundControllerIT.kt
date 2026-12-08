@@ -7,6 +7,7 @@ import io.aether.api.dto.PlaygroundRequestDto
 import io.aether.api.dto.PlaygroundResponseDto
 import io.aether.api.dto.PlaygroundVariantDto
 import io.aether.api.dto.VariantPayloadDto
+import io.aether.domain.TEST_ACTOR
 import io.aether.domain.constraint
 import io.aether.domain.feature.ConstraintOperator
 import io.aether.domain.feature.FeatureService
@@ -36,8 +37,8 @@ class PlaygroundControllerIT : AetherIT() {
     fun `should evaluate a toggle per environment and explain the strategies`() {
         runTest {
             // given a toggle on in development for Poland with a payload variant, off in production
-            val feature = featureService.create(featureCreate())
-            featureService.setEnabled(feature.name, "development", true)
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
+            featureService.setEnabled(feature.name, "development", true, TEST_ACTOR)
             featureService.addStrategy(
                 feature.name,
                 "development",
@@ -49,6 +50,7 @@ class PlaygroundControllerIT : AetherIT() {
                     ),
                     variants = listOf(variantWrite("red", payload = VariantPayload("string", "#f00"))),
                 ),
+                TEST_ACTOR,
             )
 
             // when evaluating for a Polish user on 2.1.0 and on 1.0.0
@@ -79,8 +81,8 @@ class PlaygroundControllerIT : AetherIT() {
     fun `should evaluate all toggles in the chosen environments`() {
         runTest {
             // given two toggles
-            val first = featureService.create(featureCreate())
-            val second = featureService.create(featureCreate())
+            val first = featureService.create(featureCreate(), TEST_ACTOR)
+            val second = featureService.create(featureCreate(), TEST_ACTOR)
 
             // when evaluating everything in production
             val response = httpClient.post("/api/admin/playground") {

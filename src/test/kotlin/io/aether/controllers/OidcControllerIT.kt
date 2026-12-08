@@ -91,7 +91,7 @@ class OidcControllerIT : AetherIT() {
                     name = "Ada Lovelace",
                     email = "ada@example.com",
                     groups = listOf("editors"),
-                    permissions = listOf("environment:read", "feature:read", "feature:write"),
+                    permissions = listOf("audit:read", "environment:read", "feature:read", "feature:write"),
                 )
             )
         }

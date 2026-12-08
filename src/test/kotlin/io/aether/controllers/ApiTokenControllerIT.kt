@@ -3,6 +3,7 @@ package io.aether.controllers
 import io.aether.AetherIT
 import io.aether.api.dto.ApiTokenCreateDto
 import io.aether.api.dto.ApiTokenDto
+import io.aether.domain.TEST_ACTOR
 import io.aether.domain.apiTokenCreate
 import io.aether.domain.token.ApiTokenService
 import io.aether.domain.token.ApiTokenType
@@ -77,8 +78,8 @@ class ApiTokenControllerIT : AetherIT() {
     fun `should list tokens newest first`() {
         runTest {
             // given two tokens
-            val first = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
-            val second = apiTokenService.create(apiTokenCreate(ApiTokenType.FRONTEND, "production"))
+            val first = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"), TEST_ACTOR)
+            val second = apiTokenService.create(apiTokenCreate(ApiTokenType.FRONTEND, "production"), TEST_ACTOR)
 
             // when listing
             val response = httpClient.get("/api/admin/api-tokens")
@@ -94,7 +95,7 @@ class ApiTokenControllerIT : AetherIT() {
     fun `should revoke token`() {
         runTest {
             // given a token
-            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"), TEST_ACTOR)
 
             // when revoking it
             val response = httpClient.delete("/api/admin/api-tokens/${token.id}")

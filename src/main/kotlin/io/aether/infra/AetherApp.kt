@@ -1,5 +1,6 @@
 package io.aether.infra
 
+import io.aether.domain.metrics.MetricsProps
 import io.aether.infra.oidc.OidcProps
 import io.aether.infra.oidc.OidcProviderFactory
 import io.github.ktor_batterypack.authz.AuthzProps
@@ -72,6 +73,11 @@ class AetherModule {
     @Singleton
     fun oidcProps(configMap: ConfigMap): OidcProps {
         return configMap.oidc
+    }
+
+    @Singleton
+    fun metricsProps(configMap: ConfigMap): MetricsProps {
+        return configMap.metrics
     }
 
     // Not KtorHttpClientFactory: its header logging would log every userinfo call
