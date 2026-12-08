@@ -23,6 +23,7 @@ class FeatureService(
     private val environmentRepo: EnvironmentRepo,
     private val featureEvaluator: FeatureEvaluator,
     private val auditLog: AuditLog,
+    private val snapshots: FeatureSnapshots,
     private val transactions: Transactions,
 ) {
 
@@ -49,7 +50,7 @@ class FeatureService(
 
     suspend fun create(command: FeatureCreate, actor: Actor): Feature {
         log.info("Creating feature {} of type {}", command.name, command.type ?: DEFAULT_TYPE)
-        return transactions.inTransaction {
+        return change {
             if (featureRepo.tryFindAny(command.name) != null) {
                 throw ErrorCodeException(FeatureErrorCode.FEATURE_EXISTS)
             }
@@ -77,7 +78,7 @@ class FeatureService(
 
     suspend fun update(name: String, command: FeatureUpdate, actor: Actor): Feature {
         log.info("Updating feature {}", name)
-        return transactions.inTransaction {
+        return change {
             val feature = featureRepo.find(name)
             val changed = feature.copy(
                 description = if (command.description == null) feature.description else command.description.trim().takeIf { it.isNotEmpty() },
@@ -98,7 +99,7 @@ class FeatureService(
     // SDKs no longer receive archived toggles, so they evaluate them as unknown: off
     suspend fun archive(name: String, actor: Actor) {
         log.info("Archiving feature {}", name)
-        transactions.inTransaction {
+        change {
             val feature = featureRepo.find(name)
             val now = OffsetDateTime.now()
             featureRepo.update(feature.copy(archivedAt = now, lastModifiedAt = now))
@@ -108,7 +109,7 @@ class FeatureService(
 
     suspend fun restore(name: String, actor: Actor): Feature {
         log.info("Restoring feature {}", name)
-        return transactions.inTransaction {
+        return change {
             val feature = featureRepo.findArchived(name)
             val restored = featureRepo.update(feature.copy(archivedAt = null, lastModifiedAt = OffsetDateTime.now()))
             auditLog.record(actor, AuditAction.FEATURE_RESTORED, AuditTargetType.FEATURE, name)
@@ -119,7 +120,7 @@ class FeatureService(
     // Only archived toggles can be deleted, so a delete never surprises running SDKs
     suspend fun delete(name: String, actor: Actor) {
         log.info("Deleting archived feature {}", name)
-        transactions.inTransaction {
+        change {
             val feature = featureRepo.findArchived(name)
             featureRepo.delete(feature)
             auditLog.record(actor, AuditAction.FEATURE_DELETED, AuditTargetType.FEATURE, name, before = details(feature))
@@ -128,7 +129,7 @@ class FeatureService(
 
     suspend fun setEnabled(name: String, environment: String, enabled: Boolean, actor: Actor): Feature {
         log.info("Turning feature {} {} in {}", name, if (enabled) "on" else "off", environment)
-        return transactions.inTransaction {
+        return change {
             val feature = featureRepo.find(name)
             val state = feature.stateIn(environmentRepo.find(environment).name)
             if (state.enabled == enabled) {
@@ -144,7 +145,7 @@ class FeatureService(
 
     suspend fun addStrategy(name: String, environment: String, command: StrategyWrite, actor: Actor): Feature {
         log.info("Adding {} strategy to feature {} in {}", command.name, name, environment)
-        return transactions.inTransaction {
+        return change {
             val feature = featureRepo.find(name)
             val state = feature.stateIn(environmentRepo.find(environment).name)
             val nextSortOrder = (state.strategies.maxOfOrNull { it.sortOrder } ?: -1) + 1
@@ -158,7 +159,7 @@ class FeatureService(
 
     suspend fun updateStrategy(name: String, environment: String, strategyId: UUID, command: StrategyWrite, actor: Actor): Feature {
         log.info("Updating strategy {} of feature {} in {}", strategyId, name, environment)
-        return transactions.inTransaction {
+        return change {
             val feature = featureRepo.find(name)
             val state = feature.stateIn(environmentRepo.find(environment).name)
             val existing = findStrategy(state, strategyId)
@@ -175,7 +176,7 @@ class FeatureService(
 
     suspend fun deleteStrategy(name: String, environment: String, strategyId: UUID, actor: Actor): Feature {
         log.info("Deleting strategy {} of feature {} in {}", strategyId, name, environment)
-        return transactions.inTransaction {
+        return change {
             val feature = featureRepo.find(name)
             val state = feature.stateIn(environmentRepo.find(environment).name)
             val existing = findStrategy(state, strategyId)
@@ -188,7 +189,7 @@ class FeatureService(
 
     suspend fun setVariants(name: String, environment: String, commands: List<VariantWrite>, actor: Actor): Feature {
         log.info("Setting {} variants of feature {} in {}", commands.size, name, environment)
-        return transactions.inTransaction {
+        return change {
             val feature = featureRepo.find(name)
             val state = feature.stateIn(environmentRepo.find(environment).name)
             val variants = VariantRules.build(commands, allowOverrides = true)
@@ -201,27 +202,24 @@ class FeatureService(
         }
     }
 
-    suspend fun clientFeatures(environment: String): List<ClientFeature> {
+    // SDK reads come from the snapshot, so polls don't query the database between changes
+    suspend fun clientFeatures(environment: String): ClientFeatures {
         log.debug("Listing client features in {}", environment)
-        return transactions.inTransaction {
-            featureRepo.findAll().map { toClientFeature(it, environment) }
-        }
+        val snapshot = snapshots.current()
+        return ClientFeatures(snapshotId = snapshot.id, features = snapshot.features.map { toClientFeature(it, environment) })
     }
 
     suspend fun clientFeature(name: String, environment: String): ClientFeature {
         log.debug("Finding client feature {} in {}", name, environment)
-        return transactions.inTransaction {
-            toClientFeature(featureRepo.find(name), environment)
-        }
+        val feature = snapshots.current().find(name) ?: throw ResourceMissingException(Feature::class.java, name)
+        return toClientFeature(feature, environment)
     }
 
     suspend fun evaluateEnabled(environment: String, context: EvaluationContext): List<EvaluatedFeature> {
         log.debug("Evaluating enabled features in {}", environment)
-        return transactions.inTransaction {
-            featureRepo.findAll()
-                .map { evaluate(it, environment, context) }
-                .filter { it.enabled }
-        }
+        return snapshots.current().features
+            .map { evaluate(it, environment, context) }
+            .filter { it.enabled }
     }
 
     suspend fun playground(query: PlaygroundQuery): List<PlaygroundResult> {
@@ -274,6 +272,13 @@ class FeatureService(
             strategies = if (state.strategies.isEmpty()) listOf(DEFAULT_STRATEGY) else active,
             variants = state.variants,
         )
+    }
+
+    // A change becomes visible to SDKs once committed, never before
+    private suspend fun <T> change(block: suspend () -> T): T {
+        val result = transactions.inTransaction(block)
+        snapshots.invalidate()
+        return result
     }
 
     // What the audit log shows for toggle-level changes

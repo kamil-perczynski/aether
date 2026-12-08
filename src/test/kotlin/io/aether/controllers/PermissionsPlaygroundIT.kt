@@ -51,6 +51,7 @@ class PermissionsPlaygroundIT : AetherIT() {
                 .containsEntry("ARCHIVE_TOGGLES", false)
                 .containsEntry("EXPORT", false)
                 .containsEntry("WRITE_API_TOKENS", false)
+                .containsEntry("CLEAR_CACHES", false)
         }
     }
 
@@ -67,6 +68,9 @@ class PermissionsPlaygroundIT : AetherIT() {
             assertThat(combined.globalActions.single { it.id == "READ_TOGGLES" }.cell.viaGroups).containsExactly(READERS, EDITORS)
             assertThat(none.environmentActions.flatMap { it.cells } + none.globalActions.map { it.cell }).noneMatch { it.allowed }
             assertThat(none.configuredGroups).contains(READERS, DEVELOPERS, EDITORS, "admins")
+            val admins = evaluate(listOf("admins")).globalActions.single { it.id == "CLEAR_CACHES" }.cell
+            assertThat(admins.allowed).isTrue()
+            assertThat(admins.via).isEqualTo("cache:clear")
         }
     }
 

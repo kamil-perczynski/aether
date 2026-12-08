@@ -81,6 +81,14 @@ Unleash Java SDK over real HTTP.
 | `POST /api/client/register`, `POST /api/client/metrics` (accepted, not stored) | server SDKs |
 | `GET\|POST /api/frontend`, `POST /api/frontend/client/{register,metrics}` (CORS enabled) | frontend SDKs |
 
+SDK reads are served from memory: the active toggles are loaded once per change into a snapshot, each environment's
+`/api/client/features` payload and ETag are serialized once per snapshot, and token lookups (unknown secrets included)
+are cached. A poll with an unchanged ETag doesn't touch the database. Changes made through an instance apply to its
+next poll; `cache.snapshotTtlMs` (10 s) bounds how stale other instances can be, and revoking a token evicts it at once
+on the instance that revoked it (others within `cache.apiTokenTtlMs`, 30 s). Hit and miss counts are exported as
+`cache_gets_total{cache="aether.feature.snapshot|aether.api.token|aether.client.payload"}` on `/actuator/prometheus`. Admins can
+clear an instance's caches from the user menu (`POST /api/admin/caches/clear`, needs `cache:clear`, audited).
+
 Tokens go in the raw `Authorization` header, as Unleash SDKs send them. Server SDKs get the strategies,
 constraints and variants and evaluate them; a toggle without strategies is sent with the built-in `default`
 strategy. The frontend API evaluates for the SDK: the context comes from query parameters (`userId`, `sessionId`,
@@ -123,7 +131,7 @@ Cognito groups (`cognito:groups`) grant permissions, configured under `authz` in
 | `readers` | read toggles, environments and the audit log |
 | `developers` | + change toggles in `development` only |
 | `editors` | + change toggles in every environment, archive them |
-| `admins` | + environments, API tokens, export and import, the permissions playground |
+| `admins` | + environments, API tokens, export and import, the permissions playground, clearing caches |
 
 Toggle changes in an environment need `feature:write` (all environments) or `feature:write:<environment>`. Creating and
 editing a toggle's description need either; archiving, restoring and deleting need plain `feature:write`. Export needs

@@ -11,6 +11,7 @@ import io.aether.domain.feature.FeatureEnvironment
 import io.aether.domain.feature.FeatureErrorCode
 import io.aether.domain.feature.FeatureRepo
 import io.aether.domain.feature.FeatureService
+import io.aether.domain.feature.FeatureSnapshots
 import io.aether.domain.feature.Strategy
 import io.aether.domain.feature.StrategyRules
 import io.aether.domain.feature.Variant
@@ -31,6 +32,7 @@ class FeatureTransferService(
     private val featureRepo: FeatureRepo,
     private val environmentRepo: EnvironmentRepo,
     private val auditLog: AuditLog,
+    private val snapshots: FeatureSnapshots,
     private val transactions: Transactions,
 ) {
 
@@ -53,7 +55,7 @@ class FeatureTransferService(
     // All or nothing: a single invalid toggle rejects the whole import
     suspend fun import(import: FeatureImport, actor: Actor): ImportReport {
         log.info("Importing {} features into {}", import.features.size, import.environment)
-        return transactions.inTransaction {
+        val report = transactions.inTransaction {
             val plan = plan(import)
             if (plan.report.errors.isNotEmpty()) {
                 throw ErrorCodeException(FeatureErrorCode.IMPORT_INVALID, plan.report.errors.joinToString("; ") { it.message })
@@ -61,6 +63,8 @@ class FeatureTransferService(
             plan.items.forEach { apply(it, import.environment, actor) }
             plan.report
         }
+        snapshots.invalidate()
+        return report
     }
 
     private fun plan(import: FeatureImport): ImportPlan {

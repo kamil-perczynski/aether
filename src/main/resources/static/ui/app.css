@@ -792,13 +792,20 @@ body:has(> .sidebar, > .sidebar-placeholder) {
     border-bottom: 1px solid var(--border);
 }
 
-.menu-panel a {
+.menu-panel a, .menu-panel .menu-item {
     display: block;
+    width: 100%;
     padding: 8px 10px;
+    border: 0;
     border-radius: 7px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
 }
 
-.menu-panel a:hover {
+.menu-panel a:hover, .menu-panel .menu-item:hover {
     background: var(--surface-2);
 }
 

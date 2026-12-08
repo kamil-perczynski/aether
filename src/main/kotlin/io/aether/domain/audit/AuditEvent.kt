@@ -20,12 +20,14 @@ enum class AuditAction {
     ENVIRONMENT_DELETED,
     API_TOKEN_CREATED,
     API_TOKEN_REVOKED,
+    CACHES_CLEARED,
 }
 
 enum class AuditTargetType {
     FEATURE,
     ENVIRONMENT,
     API_TOKEN,
+    SYSTEM,
 }
 
 data class AuditEvent(

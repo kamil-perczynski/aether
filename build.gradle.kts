@@ -31,6 +31,7 @@ dependencies {
     implementation(batterypackLibs.jakarta.annotation.api)
 
     implementation(batterypackLibs.dotenv.kotlin)
+    implementation("com.github.ben-manes.caffeine:caffeine:3.2.0")
     implementation(batterypackLibs.postgresql)
     implementation(batterypackLibs.exposed.core)
     implementation(batterypackLibs.exposed.jdbc)

@@ -13,6 +13,12 @@ data class ClientFeature(
     val variants: List<Variant>,
 )
 
+/** The toggles of one environment for server-side SDKs, with the snapshot they were taken from. */
+data class ClientFeatures(
+    val snapshotId: Long,
+    val features: List<ClientFeature>,
+)
+
 /** A toggle evaluated by Aether for one context, as frontend SDKs receive it. */
 data class EvaluatedFeature(
     val name: String,
