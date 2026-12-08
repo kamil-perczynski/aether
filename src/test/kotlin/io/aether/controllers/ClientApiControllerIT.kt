@@ -40,7 +40,7 @@ class ClientApiControllerIT : AetherIT() {
             val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
 
             // when an SDK fetches toggles
-            val response = httpClient.get("/api/client/features") {
+            val response = anonymousHttpClient.get("/api/client/features") {
                 header(HttpHeaders.Authorization, token.secret)
             }
 
@@ -74,7 +74,7 @@ class ClientApiControllerIT : AetherIT() {
             val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
 
             // when it is sent with a Bearer prefix
-            val response = httpClient.get("/api/client/features") {
+            val response = anonymousHttpClient.get("/api/client/features") {
                 header(HttpHeaders.Authorization, "Bearer ${token.secret}")
             }
 
@@ -89,12 +89,12 @@ class ClientApiControllerIT : AetherIT() {
             // given a toggle and the current ETag
             val feature = featureService.create(featureCreate())
             val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
-            val first = httpClient.get("/api/client/features") { header(HttpHeaders.Authorization, token.secret) }
+            val first = anonymousHttpClient.get("/api/client/features") { header(HttpHeaders.Authorization, token.secret) }
             val etag = first.headers[HttpHeaders.ETag]
             assertThat(etag).isNotBlank()
 
             // when polling with the same ETag
-            val unchanged = httpClient.get("/api/client/features") {
+            val unchanged = anonymousHttpClient.get("/api/client/features") {
                 header(HttpHeaders.Authorization, token.secret)
                 header(HttpHeaders.IfNoneMatch, etag)
             }
@@ -104,7 +104,7 @@ class ClientApiControllerIT : AetherIT() {
 
             // when the toggle is turned on and the SDK polls again
             featureService.setEnabled(feature.name, "development", true)
-            val changed = httpClient.get("/api/client/features") {
+            val changed = anonymousHttpClient.get("/api/client/features") {
                 header(HttpHeaders.Authorization, token.secret)
                 header(HttpHeaders.IfNoneMatch, etag)
             }
@@ -123,11 +123,11 @@ class ClientApiControllerIT : AetherIT() {
             val frontendToken = apiTokenService.create(apiTokenCreate(ApiTokenType.FRONTEND, "development"))
 
             // when calling without a token, with an unknown token, and with a frontend token
-            val missing = httpClient.get("/api/client/features")
-            val unknown = httpClient.get("/api/client/features") {
+            val missing = anonymousHttpClient.get("/api/client/features")
+            val unknown = anonymousHttpClient.get("/api/client/features") {
                 header(HttpHeaders.Authorization, "*:development.${uniqueName("unknown")}")
             }
-            val wrongType = httpClient.get("/api/client/features") {
+            val wrongType = anonymousHttpClient.get("/api/client/features") {
                 header(HttpHeaders.Authorization, frontendToken.secret)
             }
 
@@ -147,10 +147,10 @@ class ClientApiControllerIT : AetherIT() {
             val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "production"))
 
             // when an SDK fetches it by name, and a toggle that was never created
-            val response = httpClient.get("/api/client/features/${feature.name}") {
+            val response = anonymousHttpClient.get("/api/client/features/${feature.name}") {
                 header(HttpHeaders.Authorization, token.secret)
             }
-            val missing = httpClient.get("/api/client/features/${uniqueName("missing")}") {
+            val missing = anonymousHttpClient.get("/api/client/features/${uniqueName("missing")}") {
                 header(HttpHeaders.Authorization, token.secret)
             }
 
@@ -168,17 +168,17 @@ class ClientApiControllerIT : AetherIT() {
             val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
 
             // when an SDK registers and sends metrics
-            val register = httpClient.post("/api/client/register") {
+            val register = anonymousHttpClient.post("/api/client/register") {
                 header(HttpHeaders.Authorization, token.secret)
                 contentType(ContentType.Application.Json)
                 setBody("""{"appName":"test","instanceId":"1","strategies":["default"],"started":"2026-12-08T00:00:00Z","interval":15000}""")
             }
-            val metrics = httpClient.post("/api/client/metrics") {
+            val metrics = anonymousHttpClient.post("/api/client/metrics") {
                 header(HttpHeaders.Authorization, token.secret)
                 contentType(ContentType.Application.Json)
                 setBody("""{"appName":"test","instanceId":"1","bucket":{"start":"2026-12-08T00:00:00Z","stop":"2026-12-08T00:01:00Z","toggles":{}}}""")
             }
-            val anonymous = httpClient.post("/api/client/metrics")
+            val anonymous = anonymousHttpClient.post("/api/client/metrics")
 
             // then both are accepted, anonymous calls are not
             assertThat(register.status).isEqualTo(HttpStatusCode.Accepted)

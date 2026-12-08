@@ -10,6 +10,15 @@ docker compose up -d postgres
 ./gradlew run                      # UI at http://localhost:8080 (profile: local)
 ```
 
+Sign-in goes through the Cognito user pool `dev-kroplowa` (`eu-north-1_SyYIRtySr`). The app reads its secrets from a
+gitignored `.env` in the project root:
+
+```bash
+COGNITO_CLIENT_SECRET=...          # aws cognito-idp describe-user-pool-client --user-pool-id eu-north-1_SyYIRtySr \
+                                   #   --client-id 2srdne4f5vdutrcbuo7p7iucr5 --query UserPoolClient.ClientSecret --output text
+OIDC_STATE_ENCRYPTION_KEY=...      # openssl rand -hex 16; keeps in-flight logins valid across restarts
+```
+
 Or everything in Docker:
 
 ```bash
@@ -61,7 +70,24 @@ unleash.on("synchronized", () => unleash.isEnabled("checkout.new-flow"));
 `/api/admin/features`, `/api/admin/features/{name}/environments/{env}/on|off`, `/api/admin/api-tokens`,
 `/api/admin/environments`. See `/swagger-ui.html` (spec: `src/main/resources/static/schema/api.yaml`).
 
-**The admin API and UI are not authenticated yet.** Don't expose them publicly.
+## Sign-in
+
+The UI and admin API need a Cognito login (OIDC authorization code flow with PKCE). After the callback the access token
+is kept in an `HttpOnly` `access_token` cookie and verified on every admin request; when it expires the UI sends the
+browser back to `/oidc/cognito/login`. `/auth/sign-out` clears it and ends the hosted UI session.
+
+Cognito groups (`cognito:groups`) grant permissions, configured under `authz` in `application.yaml`:
+
+| Group | Permissions |
+|---|---|
+| `readers` | list toggles and environments |
+| `editors` | + create, delete and switch toggles |
+| `admins` | + API tokens |
+
+Users outside these groups can sign in but get 403. SDK endpoints keep using API tokens.
+
+Callback and sign-out URLs registered on the app client are for `http://localhost:8080` only, so login does not work on
+the Docker Compose port (18080) yet.
 
 | URL | |
 |---|---|

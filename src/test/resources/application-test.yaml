@@ -1,1 +1,6 @@
 # Test profile; the database URL is overridden from the Testcontainers instance in AetherIT.
+oidc:
+  issuer: https://idp.test
+  baseUrl: https://idp.test
+  clientSecret: test-client-secret
+  stateEncryptionKey: 1684ADF98BE625CA0CC2BC38CDFC8C61

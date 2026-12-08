@@ -140,6 +140,12 @@ htmx.defineExtension("json-view", {
         return JSON.stringify(body);
     },
     transformResponse: function (text, xhr, elt) {
+        // Signed out or the access token expired: the hosted UI signs the user back in
+        if (xhr.status === 401) {
+            window.location.href = "/oidc/cognito/login";
+            return "";
+        }
+
         const data = parseJson(text);
 
         if (xhr.status >= 400) {

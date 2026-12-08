@@ -1,5 +1,6 @@
 package io.aether.infra
 
+import io.aether.infra.oidc.OidcProps
 import io.github.ktor_batterypack.authz.AuthzProps
 import io.github.ktor_batterypack.core.ktor.KtorProps
 import io.github.ktor_batterypack.database.DatabaseProps
@@ -10,4 +11,5 @@ data class ConfigMap(
     val database: DatabaseProps = DatabaseProps(),
     val flyway: FlywayProps = FlywayProps(),
     val authz: AuthzProps = AuthzProps(),
+    val oidc: OidcProps,
 )

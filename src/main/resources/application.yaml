@@ -15,3 +15,34 @@ database:
   # DATABASE__PASSWORD env var in real environments
   password: aether
   transactionIsolation: TRANSACTION_READ_COMMITTED
+
+# Cognito user pool dev-kroplowa
+oidc:
+  issuer: https://cognito-idp.eu-north-1.amazonaws.com/eu-north-1_SyYIRtySr
+  baseUrl: https://eu-north-1syyirtysr.auth.eu-north-1.amazoncognito.com
+  clientId: 2srdne4f5vdutrcbuo7p7iucr5
+  clientSecret: "${COGNITO_CLIENT_SECRET:-}"
+  stateEncryptionKey: "${OIDC_STATE_ENCRYPTION_KEY:-}"
+  audience:
+    - http://localhost:8080
+
+authz:
+  jwt:
+    groupsClaim: cognito:groups
+  groups:
+    readers:
+      permissions:
+        - feature:read
+        - environment:read
+    editors:
+      permissions:
+        - feature:read
+        - feature:write
+        - environment:read
+    admins:
+      permissions:
+        - feature:read
+        - feature:write
+        - environment:read
+        - api-token:read
+        - api-token:write

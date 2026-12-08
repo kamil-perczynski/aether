@@ -30,6 +30,7 @@ dependencies {
     implementation(batterypackLibs.jakarta.ws.rs.api)
     implementation(batterypackLibs.jakarta.annotation.api)
 
+    implementation(batterypackLibs.dotenv.kotlin)
     implementation(batterypackLibs.postgresql)
     implementation(batterypackLibs.exposed.core)
     implementation(batterypackLibs.exposed.jdbc)
@@ -38,6 +39,7 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql:${batterypackLibs.versions.flyway.get()}")
 
     implementation(ktorLibs.server.auth.jwt)
+    implementation(ktorLibs.server.auth.oidc)
     implementation(ktorLibs.server.cors)
     implementation(ktorLibs.server.webjars)
     implementation(batterypackLibs.webjars.swagger.ui)
