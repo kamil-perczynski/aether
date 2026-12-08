@@ -1,16 +1,13 @@
 package io.aether.controllers
 
-import io.aether.api.dto.EnvironmentDto
 import io.aether.api.dto.FeatureCreateDto
 import io.aether.api.dto.FeatureDto
 import io.aether.api.dto.FeatureEnvironmentDto
 import io.aether.api.dto.FeatureListDto
-import io.aether.domain.feature.Environment
+import io.aether.domain.environment.EnvironmentService
 import io.aether.domain.feature.Feature
 import io.aether.domain.feature.FeatureCreate
-import io.aether.domain.feature.FeatureErrorCode
-import io.aether.domain.feature.FeatureRepo
-import io.github.ktor_batterypack.core.exception.ErrorCodeException
+import io.aether.domain.feature.FeatureService
 import io.github.ktor_batterypack.core.exception.ResourceMissingException
 import io.github.ktor_batterypack.core.ktor.JsonBinder
 import io.github.ktor_batterypack.core.ktor.KtorController
@@ -23,90 +20,65 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import org.koin.core.annotation.Singleton
 
-/**
- * Admin API behind the UI. Not authenticated yet.
- */
 @Singleton
 class FeatureController(
-    private val featureRepo: FeatureRepo,
+    private val featureService: FeatureService,
+    private val environmentService: EnvironmentService,
     private val jsonBinder: JsonBinder,
 ) : KtorController {
 
     override fun register(routing: Routing) {
-        routing.route("/api/admin") {
-            get("/environments") {
-                call.respond(featureRepo.findEnvironments().map(::toDto))
-            }
-
-            get("/features") {
+        routing.route("/api/admin/features") {
+            get {
                 call.respond(
                     FeatureListDto(
-                        environments = featureRepo.findEnvironments().map(::toDto),
-                        features = featureRepo.findAll().map(::toDto),
+                        environments = environmentService.findAll().map(::toEnvironmentDto),
+                        features = featureService.findAll().map(::toDto),
                     )
                 )
             }
 
-            post("/features") {
+            post {
                 val request = jsonBinder.bindBody<FeatureCreateDto>(call, ApiValidator::validateFeatureCreate)
-                val feature = featureRepo.create(
-                    FeatureCreate(
-                        name = request.name,
-                        description = request.description?.takeIf { it.isNotBlank() },
-                        type = request.type ?: "release",
-                    )
-                ) ?: throw ErrorCodeException(FeatureErrorCode.FEATURE_EXISTS)
+                val feature = featureService.create(
+                    FeatureCreate(name = request.name, description = request.description, type = request.type)
+                )
                 call.respond(HttpStatusCode.Created, toDto(feature))
             }
 
-            get("/features/{featureName}") {
-                call.respond(toDto(findFeature(call.parameters["featureName"]!!)))
+            get("/{featureName}") {
+                call.respond(toDto(featureService.find(call.parameters["featureName"]!!)))
             }
 
-            delete("/features/{featureName}") {
-                val name = call.parameters["featureName"]!!
-                if (!featureRepo.delete(name)) throw ResourceMissingException(Feature::class.java, name)
+            delete("/{featureName}") {
+                featureService.delete(call.parameters["featureName"]!!)
                 call.respond(HttpStatusCode.NoContent)
             }
 
-            post("/features/{featureName}/environments/{environment}/{state}") {
+            post("/{featureName}/environments/{environment}/{state}") {
                 val name = call.parameters["featureName"]!!
-                val environment = call.parameters["environment"]!!
                 val enabled = when (call.parameters["state"]) {
                     "on" -> true
                     "off" -> false
                     else -> throw ResourceMissingException(Feature::class.java, name)
                 }
-                if (!featureRepo.setEnabled(name, environment, enabled)) {
-                    featureRepo.findEnvironment(environment)
-                        ?: throw ResourceMissingException(Environment::class.java, environment)
-                    throw ResourceMissingException(Feature::class.java, name)
-                }
-                call.respond(toDto(findFeature(name)))
+                val feature = featureService.setEnabled(name, call.parameters["environment"]!!, enabled)
+                call.respond(toDto(feature))
             }
         }
     }
-
-    // Thrown here, not in the repo: the @Timed proxy wraps exceptions thrown from suspend methods
-    private suspend fun findFeature(name: String): Feature =
-        featureRepo.find(name) ?: throw ResourceMissingException(Feature::class.java, name)
 }
 
-private fun toDto(environment: Environment) = EnvironmentDto(
-    name = environment.name,
-    type = environment.type,
-    sortOrder = environment.sortOrder,
-)
-
-private fun toDto(feature: Feature) = FeatureDto(
-    name = feature.name,
-    project = feature.project,
-    description = feature.description,
-    type = feature.type,
-    stale = feature.stale,
-    impressionData = feature.impressionData,
-    environments = feature.environments.map {
-        FeatureEnvironmentDto(name = it.environment.name, type = it.environment.type, enabled = it.enabled)
-    },
-    createdAt = feature.createdAt,
-)
+private fun toDto(feature: Feature): FeatureDto {
+    return FeatureDto(
+        name = feature.name,
+        project = feature.project,
+        description = feature.description,
+        type = feature.type,
+        stale = feature.stale,
+        impressionData = feature.impressionData,
+        environments = feature.environments.map { FeatureEnvironmentDto(name = it.environment, enabled = it.enabled) },
+        createdAt = feature.createdAt,
+        lastModifiedAt = feature.lastModifiedAt,
+    )
+}

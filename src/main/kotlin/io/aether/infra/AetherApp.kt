@@ -35,21 +35,32 @@ object AetherApp
 class AetherModule {
 
     @Singleton
-    fun ktorProps(configMap: ConfigMap): KtorProps = configMap.ktor
+    fun ktorProps(configMap: ConfigMap): KtorProps {
+        return configMap.ktor
+    }
 
     @Singleton
-    fun databaseProps(configMap: ConfigMap): DatabaseProps = configMap.database
+    fun databaseProps(configMap: ConfigMap): DatabaseProps {
+        return configMap.database
+    }
 
     @Singleton
-    fun flywayProps(configMap: ConfigMap): FlywayProps = configMap.flyway
+    fun flywayProps(configMap: ConfigMap): FlywayProps {
+        return configMap.flyway
+    }
 
     @Singleton(binds = [BootstrapCallback::class])
-    fun flywayMigrations(props: FlywayProps, dataSource: DataSource): FlywayMigrations =
-        FlywayMigrations(props, dataSource)
+    fun flywayMigrations(props: FlywayProps, dataSource: DataSource): FlywayMigrations {
+        return FlywayMigrations(props, dataSource)
+    }
 
     @Singleton
-    fun authzProps(configMap: ConfigMap): AuthzProps = configMap.authz
+    fun authzProps(configMap: ConfigMap): AuthzProps {
+        return configMap.authz
+    }
 
     @Singleton
-    fun database(dataSource: DataSource): Database = Database.connect(dataSource)
+    fun database(dataSource: DataSource): Database {
+        return Database.connect(dataSource)
+    }
 }

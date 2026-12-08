@@ -24,7 +24,6 @@ fun Application.configureServer() {
         koinApp.withConfiguration<AetherApp>()
         enableTimedMethodsSampling(koinApp)
 
-        // Swagger UI at /swagger-ui.html, spec at /schema/api.yaml
         install(Webjars)
         routing {
             staticResources(remotePath = "/", basePackage = "static")
