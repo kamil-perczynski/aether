@@ -1,0 +1,10 @@
+package io.aether.domain.feature
+
+import io.github.ktor_batterypack.core.exception.ErrorCode
+
+enum class FeatureErrorCode(override val message: String) : ErrorCode {
+    FEATURE_EXISTS("A feature toggle with this name already exists");
+
+    override val code: String
+        get() = name
+}

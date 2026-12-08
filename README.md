@@ -1,13 +1,13 @@
 # aether
 
-Ktor service on [ktor-batterypack](https://kamil-perczynski.github.io/ktor-batterypack-docs/) 0.0.15-alpha:
-PostgreSQL + Flyway, OpenAPI codegen, KSP validation, Micrometer/Prometheus, Swagger UI, JWT + authz.
+Feature toggle service compatible with the [Unleash](https://www.getunleash.io/) SDKs, on
+[ktor-batterypack](https://kamil-perczynski.github.io/ktor-batterypack-docs/) 0.0.15-alpha.
 
 ## Run
 
 ```bash
 docker compose up -d postgres
-./gradlew run                      # http://localhost:8080 (profile: local)
+./gradlew run                      # UI at http://localhost:8080 (profile: local)
 ```
 
 Or everything in Docker:
@@ -17,25 +17,55 @@ Or everything in Docker:
 docker compose --profile app up -d --build   # http://localhost:18080
 ```
 
-## Try it
+## Test
 
 ```bash
-TOKEN=$(curl -s -X POST localhost:8080/api/dev/token -H 'content-type: application/json' \
-  -d '{"userId":"bob","groups":["writers"]}' | jq -r .accessToken)
-
-curl -X POST localhost:8080/api/tasks -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
-  -d '{"title":"Ship it","dueDate":"2026-12-31"}'
-curl localhost:8080/api/tasks -H "authorization: Bearer $TOKEN"
-curl localhost:8080/api/tasks/1 -H "authorization: Bearer $TOKEN"
+./gradlew test   # needs Docker (Testcontainers Postgres)
 ```
+
+`UnleashSdkE2E` creates tokens and toggles through the admin API and reads them back with the official
+Unleash Java SDK over real HTTP.
+
+## What's there
+
+- Simple on/off toggles, switched per environment (`development`, `production`).
+- API tokens (`client` for server SDKs, `frontend` for browser/mobile SDKs), each scoped to one environment.
+  Format matches Unleash: `*:<environment>.<random>`.
+- htmx UI: `/` toggles, `/feature.html?name=…` toggle details, `/tokens.html` API tokens.
+
+## Unleash compatibility
+
+| Endpoint | Used by |
+|---|---|
+| `GET /api/client/features` (ETag / `If-None-Match` → 304) | server SDKs |
+| `GET /api/client/features/{name}` | server SDKs |
+| `POST /api/client/register`, `POST /api/client/metrics` (accepted, not stored) | server SDKs |
+| `GET\|POST /api/frontend`, `POST /api/frontend/client/{register,metrics}` (CORS enabled) | frontend SDKs |
+
+Tokens go in the raw `Authorization` header, as Unleash SDKs send them. Toggles are served with the built-in
+`default` strategy, so an enabled toggle is on for everyone.
+
+```js
+import { initialize } from "unleash-client";
+
+const unleash = initialize({
+  url: "http://localhost:8080/api/",
+  appName: "my-app",
+  customHeaders: { Authorization: "<client token>" },
+});
+unleash.on("synchronized", () => unleash.isEnabled("checkout.new-flow"));
+```
+
+## Admin API
+
+`/api/admin/features`, `/api/admin/features/{name}/environments/{env}/on|off`, `/api/admin/api-tokens`,
+`/api/admin/environments`. See `/swagger-ui.html` (spec: `src/main/resources/static/schema/api.yaml`).
+
+**The admin API and UI are not authenticated yet.** Don't expose them publicly.
 
 | URL | |
 |---|---|
-| `/swagger-ui.html` | Swagger UI (spec: `src/main/resources/static/schema/api.yaml`) |
 | `/actuator/health/readiness` | readiness (DB + disk) |
 | `/actuator/prometheus` | metrics |
 
-Groups → permissions live in `application.yaml` under `authz.groups` (`readers`: `task:read`, `writers`: `task:read`, `task:write`).
-`POST /api/dev/token` is mounted only when `auth.devTokens: true` (set in `application-local.yaml`).
-
-Env overrides use a **double** underscore: `DATABASE__URL`, `DATABASE__PASSWORD`, `AUTH__SECRET`.
+Env overrides use a **double** underscore: `DATABASE__URL`, `DATABASE__PASSWORD`.

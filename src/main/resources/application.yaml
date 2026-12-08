@@ -7,7 +7,7 @@ ktor:
     modules:
       - io.aether.ApplicationKt.configureServer
   banner: |
-    aether started
+    aether started · http://localhost:8080
 
 database:
   url: jdbc:postgresql://localhost:5432/aether
@@ -15,19 +15,3 @@ database:
   # DATABASE__PASSWORD env var in real environments
   password: aether
   transactionIsolation: TRANSACTION_READ_COMMITTED
-
-auth:
-  # HS256 signing secret; set AUTH__SECRET in real environments (application-local.yaml for dev)
-  issuer: aether
-  audience: aether-api
-  devTokens: false
-
-authz:
-  groups:
-    readers:
-      permissions:
-        - "task:read"
-    writers:
-      permissions:
-        - "task:read"
-        - "task:write"
