@@ -7,7 +7,6 @@ document.addEventListener("alpine:init", function () {
             events: [],
             nextBefore: null,
             loading: false,
-            selected: null,
 
             init() {
                 const params = new URLSearchParams(window.location.search);
@@ -24,7 +23,6 @@ document.addEventListener("alpine:init", function () {
                 });
                 history.replaceState(null, "", "/audit.html" + (params.toString() ? "?" + params : ""));
                 this.events = [];
-                this.selected = null;
                 this.load(null);
             },
 
@@ -58,7 +56,7 @@ document.addEventListener("alpine:init", function () {
                         toast((result.data && (result.data.detail || result.data.title)) || "Couldn't load the audit log");
                         return;
                     }
-                    this.events = this.events.concat(result.data.events.map(prepareAuditEvent));
+                    this.events = this.events.concat(result.data.events.map((event) => Object.assign(prepareAuditEvent(event), { open: false })));
                     this.nextBefore = result.data.nextBefore || null;
                 }).finally(() => {
                     this.loading = false;

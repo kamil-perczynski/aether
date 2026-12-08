@@ -54,8 +54,9 @@
         <div class="table-wrap" x-show="events.length">
             <table class="table audit-table">
                 <thead><tr><th>When</th><th>Who</th><th>What</th><th>Target</th><th>Environment</th><th></th></tr></thead>
-                <tbody>
+                <!-- One tbody per event, so its details open right under its row -->
                 <template x-for="event in events" :key="event.id">
+                    <tbody class="audit-event">
                     <tr>
                         <td class="muted" :title="new Date(event.occurredAt).toLocaleString()" x-text="event.when"></td>
                         <td><span class="strong" x-text="event.actorName"></span></td>
@@ -66,23 +67,22 @@
                         </td>
                         <td class="mono" x-text="event.environment || '—'"></td>
                         <td>
-                            <button type="button" class="link small" x-show="event.hasDetails" @click="selected = selected === event.id ? null : event.id"
-                                    x-text="selected === event.id ? 'Hide' : 'Details'"></button>
+                            <button type="button" class="link small" x-show="event.hasDetails" @click="event.open = !event.open"
+                                    x-text="event.open ? 'Hide' : 'Details'"></button>
                         </td>
                     </tr>
+                    <tr class="audit-details" x-show="event.open">
+                        <td colspan="6">
+                            <div class="diff">
+                                <div><p class="label">Before</p><pre class="code" x-text="event.beforeJson || '—'"></pre></div>
+                                <div><p class="label">After</p><pre class="code" x-text="event.afterJson || '—'"></pre></div>
+                            </div>
+                        </td>
+                    </tr>
+                    </tbody>
                 </template>
-                </tbody>
             </table>
         </div>
-        <template x-for="event in events.filter(e => e.id === selected)" :key="'d' + event.id">
-            <div class="card-body audit-diff">
-                <p class="label"><span x-text="event.actorName"></span> <span x-text="event.actionText"></span> · <span class="mono" x-text="event.targetName"></span></p>
-                <div class="diff">
-                    <div><p class="label">Before</p><pre class="code" x-text="event.beforeJson || '—'"></pre></div>
-                    <div><p class="label">After</p><pre class="code" x-text="event.afterJson || '—'"></pre></div>
-                </div>
-            </div>
-        </template>
         <div class="card-footer" x-show="nextBefore">
             <button type="button" class="btn" :disabled="loading" @click="loadMore()"><span class="spinner" x-show="loading"></span>Load older</button>
         </div>
