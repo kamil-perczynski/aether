@@ -51,6 +51,89 @@ const STRATEGY_TYPES = [
     { name: "applicationHostname", label: "Host names", description: "SDKs running on the listed hosts" }
 ];
 
+const UNUSED_AFTER_DAYS = 30;
+
+// No SDK has reported evaluating it for a month; new toggles get a month before they count
+function isUnused(feature) {
+    const cutoff = Date.now() - UNUSED_AFTER_DAYS * 86400000;
+    const reference = feature.lastEvaluatedAt || feature.createdAt;
+    return new Date(reference).getTime() < cutoff;
+}
+
+const AUDIT_ACTIONS = {
+    FEATURE_CREATED: "created the toggle",
+    FEATURE_UPDATED: "edited the toggle",
+    FEATURE_ARCHIVED: "archived the toggle",
+    FEATURE_RESTORED: "restored the toggle",
+    FEATURE_DELETED: "deleted the toggle",
+    FEATURE_ENABLED: "turned it on",
+    FEATURE_DISABLED: "turned it off",
+    STRATEGY_ADDED: "added a strategy",
+    STRATEGY_UPDATED: "changed a strategy",
+    STRATEGY_DELETED: "deleted a strategy",
+    VARIANTS_UPDATED: "changed variants",
+    ENVIRONMENT_CREATED: "created the environment",
+    ENVIRONMENT_UPDATED: "changed the environment",
+    ENVIRONMENT_DELETED: "deleted the environment",
+    API_TOKEN_CREATED: "created the token",
+    API_TOKEN_REVOKED: "revoked the token"
+};
+
+function prepareAuditEvent(event) {
+    event.actionText = AUDIT_ACTIONS[event.action] || event.action;
+    event.when = timeAgo(event.occurredAt);
+    event.hasDetails = event.before != null || event.after != null;
+    event.beforeJson = event.before == null ? "" : JSON.stringify(event.before, null, 2);
+    event.afterJson = event.after == null ? "" : JSON.stringify(event.after, null, 2);
+    return event;
+}
+
+function timeAgo(value) {
+    if (!value) {
+        return "never";
+    }
+    const seconds = Math.round((Date.now() - new Date(value).getTime()) / 1000);
+    if (seconds < 60) {
+        return "just now";
+    }
+    const units = [["day", 86400], ["hour", 3600], ["minute", 60]];
+    for (const [unit, size] of units) {
+        if (seconds >= size) {
+            const count = Math.floor(seconds / size);
+            return count + " " + unit + (count === 1 ? "" : "s") + " ago";
+        }
+    }
+    return "just now";
+}
+
+// The signed-in user's permissions, fetched once per page
+let mePromise = null;
+
+function loadMe() {
+    if (!mePromise) {
+        mePromise = fetch("/api/me").then(function (response) {
+            if (response.status === 401) {
+                window.location.href = "/login.html";
+            }
+            return response.ok ? response.json() : { permissions: [] };
+        });
+    }
+    return mePromise;
+}
+
+function hasPermission(me, permission) {
+    return me.permissions.indexOf(permission) >= 0;
+}
+
+// feature:write covers every environment; feature:write:<environment> one of them
+function canWriteIn(me, environment) {
+    return hasPermission(me, "feature:write") || hasPermission(me, "feature:write:" + environment);
+}
+
+function canWriteAny(me) {
+    return me.permissions.some(function (p) { return p === "feature:write" || p.indexOf("feature:write:") === 0; });
+}
+
 function strategyLabel(name) {
     const type = STRATEGY_TYPES.find(function (t) { return t.name === name; });
     return type ? type.label : name;
@@ -122,6 +205,7 @@ const preparers = {
     feature: prepareFeature,
     features: function (list) {
         list.features.forEach(prepareFeature);
+        list.features.forEach(function (feature) { feature.unused = isUnused(feature); });
         list.total = list.features.length;
         list.stats = list.environments.map(function (env) {
             return {
@@ -387,6 +471,8 @@ function confirmDialog(options) {
 const PALETTE_COMMANDS = [
     { group: "Pages", label: "Feature toggles", href: "/" },
     { group: "Pages", label: "Playground", href: "/playground.html" },
+    { group: "Pages", label: "Audit log", href: "/audit.html" },
+    { group: "Pages", label: "Archived toggles", href: "/archive.html" },
     { group: "Pages", label: "Environments", href: "/environments.html" },
     { group: "Pages", label: "API tokens", href: "/tokens.html" },
     { group: "Pages", label: "API docs", href: "/swagger-ui.html" },

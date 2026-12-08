@@ -30,6 +30,7 @@ class EnvironmentController(
     private val jsonBinder: JsonBinder,
     private val authScheme: OidcAuthScheme,
     private val permissionChecker: PermissionChecker,
+    private val actors: ActorResolver,
 ) : KtorController {
 
     @OptIn(ExperimentalKtorApi::class)
@@ -45,7 +46,8 @@ class EnvironmentController(
                     permissionChecker.checkPermission(call.principal, ENVIRONMENT_WRITE)
                     val request = jsonBinder.bindBody<EnvironmentCreateDto>(call, ApiValidator::validateEnvironmentCreate)
                     val environment = environmentService.create(
-                        EnvironmentCreate(name = request.name, type = request.type, sortOrder = request.sortOrder)
+                        EnvironmentCreate(name = request.name, type = request.type, sortOrder = request.sortOrder),
+                        actors.resolve(call, call.principal),
                     )
                     call.respond(HttpStatusCode.Created, toEnvironmentDto(environment))
                 }
@@ -56,13 +58,14 @@ class EnvironmentController(
                     val environment = environmentService.update(
                         call.parameters["environment"]!!,
                         EnvironmentUpdate(type = request.type, sortOrder = request.sortOrder),
+                        actors.resolve(call, call.principal),
                     )
                     call.respond(toEnvironmentDto(environment))
                 }
 
                 delete("/{environment}") {
                     permissionChecker.checkPermission(call.principal, ENVIRONMENT_WRITE)
-                    environmentService.delete(call.parameters["environment"]!!)
+                    environmentService.delete(call.parameters["environment"]!!, actors.resolve(call, call.principal))
                     call.respond(HttpStatusCode.NoContent)
                 }
             }

@@ -6,6 +6,7 @@ import io.aether.api.dto.EnvironmentCreateDto
 import io.aether.api.dto.EnvironmentDto
 import io.aether.api.dto.EnvironmentUpdateDto
 import io.aether.api.dto.FeatureDto
+import io.aether.domain.TEST_ACTOR
 import io.aether.domain.apiTokenCreate
 import io.aether.domain.environment.EnvironmentCreate
 import io.aether.domain.environment.EnvironmentService
@@ -57,8 +58,8 @@ class EnvironmentControllerIT : AetherIT() {
     fun `should create environment where existing toggles are off`() {
         runTest {
             // given an existing toggle switched on in development
-            val feature = featureService.create(featureCreate())
-            featureService.setEnabled(feature.name, "development", true)
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
+            featureService.setEnabled(feature.name, "development", true, TEST_ACTOR)
             val name = uniqueName("staging")
 
             // when creating an environment
@@ -132,7 +133,7 @@ class EnvironmentControllerIT : AetherIT() {
     fun `should update type and position`() {
         runTest {
             // given an environment
-            val environment = environmentService.create(EnvironmentCreate(name = uniqueName("env"), type = "test", sortOrder = 10))
+            val environment = environmentService.create(EnvironmentCreate(name = uniqueName("env"), type = "test", sortOrder = 10), TEST_ACTOR)
 
             // when changing its type and position
             val response = httpClient.put("/api/admin/environments/${environment.name}") {
@@ -167,9 +168,9 @@ class EnvironmentControllerIT : AetherIT() {
     fun `should delete environment with its toggle states`() {
         runTest {
             // given an environment with a toggle on in it
-            val environment = environmentService.create(EnvironmentCreate(name = uniqueName("env"), type = "test", sortOrder = null))
-            val feature = featureService.create(featureCreate())
-            featureService.setEnabled(feature.name, environment.name, true)
+            val environment = environmentService.create(EnvironmentCreate(name = uniqueName("env"), type = "test", sortOrder = null), TEST_ACTOR)
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
+            featureService.setEnabled(feature.name, environment.name, true, TEST_ACTOR)
 
             // when deleting it
             val response = httpClient.delete("/api/admin/environments/${environment.name}")
@@ -185,8 +186,8 @@ class EnvironmentControllerIT : AetherIT() {
     fun `should refuse to delete environment that has API tokens`() {
         runTest {
             // given an environment with a client token
-            val environment = environmentService.create(EnvironmentCreate(name = uniqueName("env"), type = "test", sortOrder = null))
-            apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, environment.name))
+            val environment = environmentService.create(EnvironmentCreate(name = uniqueName("env"), type = "test", sortOrder = null), TEST_ACTOR)
+            apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, environment.name), TEST_ACTOR)
 
             // when deleting it
             val response = httpClient.delete("/api/admin/environments/${environment.name}")

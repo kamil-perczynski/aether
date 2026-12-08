@@ -12,6 +12,8 @@
     <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
     <script src="https://unpkg.com/mustache@4.2.0/mustache.min.js" integrity="sha384-WASZCYHGuIg0bwkJEH65mhmbKS1x4/VKI2bzElPKmL5B3e0UaH45nIdqOm+BUuRA" crossorigin="anonymous"></script>
     <script src="/ui/app.js"></script>
+    <script src="/ui/transfer.js"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.14.9/dist/cdn.min.js" integrity="sha384-9Ax3MmS9AClxJyd5/zafcXXjxmwFhZCdsT6HJoJjarvCaAkJlk5QDzjLJm+Wdx5F" crossorigin="anonymous"></script>
 </head>
 <body>
 <div class="sidebar-placeholder" hx-get="/ui/nav.html" hx-trigger="load" hx-swap="outerHTML"></div>
@@ -24,6 +26,94 @@
         </div>
         <div class="row">
             <input class="input search" type="search" placeholder="Search toggles" oninput="filterRows(this, 'flags')" aria-label="Search toggles">
+            <a class="btn" href="/archive.html">Archive</a>
+            <span x-data="featureTransfer" class="row">
+                <button type="button" class="btn" x-show="canExport" x-cloak @click="openExport()">Export</button>
+                <button type="button" class="btn" x-show="canImport" x-cloak @click="openImport()">Import</button>
+
+                <dialog class="dialog" x-ref="exportDialog">
+                    <form @submit.prevent="download()">
+                        <div class="card-header"><h2 class="card-title">Export toggles</h2><span class="spacer"></span>
+                            <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="$refs.exportDialog.close()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+                        <div class="card-body">
+                            <label class="field">
+                                <span class="label">Environment <span class="info" tabindex="0" data-tip="Unleash exports one environment's states, strategies and variants at a time.">?</span></span>
+                                <select class="input select" x-model="exportEnvironment">
+                                    <template x-for="name in environments" :key="name"><option :value="name" x-text="name"></option></template>
+                                </select>
+                            </label>
+                            <p class="muted small">All active toggles, as an Unleash-compatible JSON file.</p>
+                        </div>
+                        <div class="card-footer">
+                            <button type="button" class="btn" @click="$refs.exportDialog.close()">Cancel</button>
+                            <button type="submit" class="btn btn-primary" :disabled="busy"><span class="spinner" x-show="busy"></span>Download</button>
+                        </div>
+                    </form>
+                </dialog>
+
+                <dialog class="dialog dialog-wide" x-ref="importDialog">
+                    <form @submit.prevent="report ? apply() : check()">
+                        <div class="card-header"><h2 class="card-title">Import toggles</h2><span class="spacer"></span>
+                            <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="$refs.importDialog.close()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+                        <div class="card-body editor-body">
+                            <div class="form-grid">
+                                <label class="field">
+                                    <span class="label">Into environment <span class="info" tabindex="0" data-tip="Each toggle's strategies, variants and on/off state in this environment are replaced by the file's.">?</span></span>
+                                    <select class="input select" x-model="importEnvironment" @change="report = null">
+                                        <template x-for="name in importable" :key="name"><option :value="name" x-text="name"></option></template>
+                                    </select>
+                                </label>
+                                <label class="field">
+                                    <span class="label">Unleash export file</span>
+                                    <input class="input" type="file" accept=".json,application/json" @change="readFile($event)">
+                                </label>
+                            </div>
+                            <label class="field">
+                                <span class="label">Or paste it</span>
+                                <textarea class="input textarea mono" rows="6" spellcheck="false" x-model="text" @input="report = null" placeholder='{"features": [...], "featureStrategies": [...], "featureEnvironments": [...]}'></textarea>
+                            </label>
+
+                            <template x-if="report">
+                                <div class="stack-sm import-report">
+                                    <div class="stats">
+                                        <div class="stat-tile"><p class="muted small">New</p><p class="value" x-text="report.created.length"></p></div>
+                                        <div class="stat-tile"><p class="muted small">Updated</p><p class="value" x-text="report.updated.length"></p></div>
+                                        <div class="stat-tile"><p class="muted small">Turned on</p><p class="value" x-text="report.turnedOn.length"></p></div>
+                                        <div class="stat-tile"><p class="muted small">Turned off</p><p class="value" x-text="report.turnedOff.length"></p></div>
+                                    </div>
+                                    <template x-for="issue in report.errors" :key="issue.message">
+                                        <div class="alert alert-danger"><div class="alert-body"><p x-text="issue.message"></p></div></div>
+                                    </template>
+                                    <template x-for="issue in report.warnings" :key="issue.message">
+                                        <div class="alert alert-warning"><div class="alert-body">
+                                            <p x-text="issue.message"></p>
+                                            <p class="mono small" x-show="issue.affectedItems.length" x-text="issue.affectedItems.join(', ')"></p>
+                                        </div></div>
+                                    </template>
+                                    <details x-show="report.turnedOn.length || report.turnedOff.length">
+                                        <summary class="link small">Which toggles change state</summary>
+                                        <p class="small" x-show="report.turnedOn.length"><span class="strong">On:</span> <span class="mono" x-text="report.turnedOn.join(', ')"></span></p>
+                                        <p class="small" x-show="report.turnedOff.length"><span class="strong">Off:</span> <span class="mono" x-text="report.turnedOff.join(', ')"></span></p>
+                                    </details>
+                                </div>
+                            </template>
+
+                            <div class="alert alert-danger" x-show="problem">
+                                <div class="alert-body">
+                                    <p class="alert-title" x-text="problem && problem.title"></p>
+                                    <p x-show="problem && problem.detail" x-text="problem && problem.detail"></p>
+                                    <pre class="code" x-show="validationText()" x-text="validationText()"></pre>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-footer">
+                            <button type="button" class="btn" @click="$refs.importDialog.close()">Cancel</button>
+                            <button type="submit" class="btn btn-primary" x-show="!report" :disabled="busy || !text.trim()"><span class="spinner" x-show="busy"></span>Check</button>
+                            <button type="submit" class="btn btn-primary" x-show="report" :disabled="!canApply()"><span class="spinner" x-show="busy"></span>Import</button>
+                        </div>
+                    </form>
+                </dialog>
+            </span>
             <button class="btn btn-primary" onclick="document.getElementById('create-dialog').showModal()">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
                 New toggle
@@ -109,7 +199,11 @@
     <tr data-search="{{name}} {{description}}">
         <td>
             <div class="stack-sm" style="gap: 4px">
-                <a class="flag-name" href="/feature.html?name={{name}}">{{name}}</a>
+                <span class="row" style="gap: 8px">
+                    <a class="flag-name" href="/feature.html?name={{name}}">{{name}}</a>
+                    {{#stale}}<span class="badge badge-warning" title="Marked stale: due for clean-up">Stale</span>{{/stale}}
+                    {{^stale}}{{#unused}}<span class="badge badge-warning" title="No SDK has reported evaluating it for 30 days">Unused</span>{{/unused}}{{/stale}}
+                </span>
                 {{#description}}<span class="flag-desc">{{description}}</span>{{/description}}
             </div>
         </td>

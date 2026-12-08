@@ -11,12 +11,15 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.notInList
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.batchUpsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.koin.core.annotation.Singleton
@@ -26,7 +29,7 @@ import org.koin.core.annotation.Singleton
 class ExposedFeatureRepo : FeatureRepo {
 
     override fun findAll(): List<Feature> {
-        return findWhere(Op.TRUE)
+        return findWhere(FeaturesTable.archivedAt.isNull())
     }
 
     override fun find(name: String): Feature {
@@ -34,7 +37,29 @@ class ExposedFeatureRepo : FeatureRepo {
     }
 
     override fun tryFind(name: String): Feature? {
+        return findWhere((FeaturesTable.name eq name) and FeaturesTable.archivedAt.isNull()).singleOrNull()
+    }
+
+    override fun tryFindAny(name: String): Feature? {
         return findWhere(FeaturesTable.name eq name).singleOrNull()
+    }
+
+    override fun findActiveNames(names: Collection<String>): Set<String> {
+        if (names.isEmpty()) {
+            return emptySet()
+        }
+        return FeaturesTable.select(FeaturesTable.name)
+            .where { (FeaturesTable.name inList names) and FeaturesTable.archivedAt.isNull() }
+            .mapTo(mutableSetOf()) { it[FeaturesTable.name] }
+    }
+
+    override fun findArchived(): List<Feature> {
+        return findWhere(FeaturesTable.archivedAt.isNotNull())
+    }
+
+    override fun findArchived(name: String): Feature {
+        return findWhere((FeaturesTable.name eq name) and FeaturesTable.archivedAt.isNotNull()).singleOrNull()
+            ?: throw ResourceMissingException(Feature::class.java, name)
     }
 
     override fun create(feature: Feature): Feature {
@@ -47,6 +72,7 @@ class ExposedFeatureRepo : FeatureRepo {
             it[impressionData] = feature.impressionData
             it[createdAt] = feature.createdAt
             it[lastModifiedAt] = feature.lastModifiedAt
+            it[archivedAt] = feature.archivedAt
         }
         FeatureEnvironmentsTable.batchInsert(feature.environments) { state ->
             this[FeatureEnvironmentsTable.featureName] = feature.name
@@ -65,6 +91,7 @@ class ExposedFeatureRepo : FeatureRepo {
             it[stale] = feature.stale
             it[impressionData] = feature.impressionData
             it[lastModifiedAt] = feature.lastModifiedAt
+            it[archivedAt] = feature.archivedAt
         }
         FeatureEnvironmentsTable.batchUpsert(feature.environments) { state ->
             this[FeatureEnvironmentsTable.featureName] = feature.name
@@ -78,7 +105,7 @@ class ExposedFeatureRepo : FeatureRepo {
             (FeatureStrategiesTable.featureName eq feature.name) and (FeatureStrategiesTable.id notInList keptIds)
         }
         upsertStrategies(feature)
-        return find(feature.name)
+        return tryFindAny(feature.name) ?: throw ResourceMissingException(Feature::class.java, feature.name)
     }
 
     override fun delete(feature: Feature) {
@@ -154,6 +181,7 @@ class ExposedFeatureRepo : FeatureRepo {
             },
             createdAt = row[FeaturesTable.createdAt],
             lastModifiedAt = row[FeaturesTable.lastModifiedAt],
+            archivedAt = row[FeaturesTable.archivedAt],
         )
     }
 

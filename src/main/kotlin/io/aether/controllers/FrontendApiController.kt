@@ -36,6 +36,7 @@ private val STANDARD_FIELDS = setOf("userId", "sessionId", "remoteAddress", "env
 class FrontendApiController(
     private val featureService: FeatureService,
     private val sdkAuth: SdkAuth,
+    private val sdkMetrics: SdkMetricsEndpoints,
     private val jsonMapper: JsonMapper,
 ) : KtorController {
 
@@ -57,15 +58,8 @@ class FrontendApiController(
             options("{...}") { call.respond(HttpStatusCode.OK) }
             options { call.respond(HttpStatusCode.OK) }
 
-            post("/client/register") {
-                sdkAuth.authenticate(call, ApiTokenType.FRONTEND) ?: return@post
-                call.respond(HttpStatusCode.Accepted)
-            }
-
-            post("/client/metrics") {
-                sdkAuth.authenticate(call, ApiTokenType.FRONTEND) ?: return@post
-                call.respond(HttpStatusCode.Accepted)
-            }
+            post("/client/register") { sdkMetrics.register(call, ApiTokenType.FRONTEND) }
+            post("/client/metrics") { sdkMetrics.metrics(call, ApiTokenType.FRONTEND) }
         }
     }
 

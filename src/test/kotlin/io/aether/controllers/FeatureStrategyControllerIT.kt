@@ -9,6 +9,7 @@ import io.aether.api.dto.VariantDto
 import io.aether.api.dto.VariantOverrideDto
 import io.aether.api.dto.VariantPayloadDto
 import io.aether.api.dto.VariantsWriteDto
+import io.aether.domain.TEST_ACTOR
 import io.aether.domain.feature.FeatureService
 import io.aether.domain.featureCreate
 import io.ktor.client.call.body
@@ -35,7 +36,7 @@ class FeatureStrategyControllerIT : AetherIT() {
     fun `should add strategies in order with defaults filled in`() {
         runTest {
             // given a toggle
-            val feature = featureService.create(featureCreate())
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
 
             // when adding a rollout for Poland and then a user list
             val rollout = httpClient.post("/api/admin/features/${feature.name}/environments/development/strategies") {
@@ -80,7 +81,7 @@ class FeatureStrategyControllerIT : AetherIT() {
     fun `should update and delete a strategy`() {
         runTest {
             // given a toggle with a 10% rollout
-            val feature = featureService.create(featureCreate())
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
             val created = httpClient.post("/api/admin/features/${feature.name}/environments/production/strategies") {
                 contentType(ContentType.Application.Json)
                 setBody(StrategyWriteDto(name = "flexibleRollout", parameters = mapOf("rollout" to "10")))
@@ -116,7 +117,7 @@ class FeatureStrategyControllerIT : AetherIT() {
     fun `should return 422 for invalid strategies and 400 for malformed ones`() {
         runTest {
             // given a toggle
-            val feature = featureService.create(featureCreate())
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
             val url = "/api/admin/features/${feature.name}/environments/development/strategies"
 
             // when adding a rollout above 100%, a constraint without values and an unknown strategy
@@ -146,7 +147,7 @@ class FeatureStrategyControllerIT : AetherIT() {
     fun `should return 404 for unknown toggle, environment or strategy`() {
         runTest {
             // given a toggle
-            val feature = featureService.create(featureCreate())
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
             val body = StrategyWriteDto(name = "default")
 
             // when addressing things that don't exist
@@ -176,7 +177,7 @@ class FeatureStrategyControllerIT : AetherIT() {
     fun `should replace toggle variants with computed weights`() {
         runTest {
             // given a toggle
-            val feature = featureService.create(featureCreate())
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
 
             // when setting a fixed 20% variant, two variable ones and an override
             val response = httpClient.put("/api/admin/features/${feature.name}/environments/development/variants") {
@@ -219,7 +220,7 @@ class FeatureStrategyControllerIT : AetherIT() {
     fun `should not let readers change strategies or variants`() {
         runTest {
             // given a toggle
-            val feature = featureService.create(featureCreate())
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
 
             // when a reader tries to add a strategy and set variants
             val strategy = anonymousHttpClient.post("/api/admin/features/${feature.name}/environments/development/strategies") {

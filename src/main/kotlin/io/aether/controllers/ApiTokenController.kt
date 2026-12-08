@@ -28,6 +28,7 @@ class ApiTokenController(
     private val jsonBinder: JsonBinder,
     private val authScheme: OidcAuthScheme,
     private val permissionChecker: PermissionChecker,
+    private val actors: ActorResolver,
 ) : KtorController {
 
     @OptIn(ExperimentalKtorApi::class)
@@ -47,7 +48,8 @@ class ApiTokenController(
                             name = request.tokenName,
                             type = ApiTokenType.valueOf(request.type.value.uppercase()),
                             environment = request.environment,
-                        )
+                        ),
+                        actors.resolve(call, call.principal),
                     )
                     call.respond(HttpStatusCode.Created, toDto(token))
                 }
@@ -56,7 +58,7 @@ class ApiTokenController(
                     permissionChecker.checkPermission(call.principal, API_TOKEN_WRITE)
                     val id = call.parameters["id"]?.toLongOrNull()
                         ?: throw IllegalArgumentException("Invalid token id")
-                    apiTokenService.delete(id)
+                    apiTokenService.delete(id, actors.resolve(call, call.principal))
                     call.respond(HttpStatusCode.NoContent)
                 }
             }

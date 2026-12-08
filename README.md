@@ -52,6 +52,19 @@ Unleash Java SDK over real HTTP.
 - Playground (`/playground.html`): evaluate toggles for a context in chosen environments, from a form or raw JSON. It
   shows the result and variant per environment, why each strategy and constraint matched or not, the raw request and
   response, and the same context as a frontend API `curl`. API: `POST /api/admin/playground` (needs `feature:read`).
+- Toggle lifecycle: edit description, type, stale flag and impression data; archiving instead of deleting (SDKs then
+  see the toggle as unknown, which is off), with restore and permanent delete under `/archive.html`. Archived names
+  stay reserved.
+- Usage from SDK metrics: `/client/register` and `/client/metrics` (server and frontend SDKs) are stored as hourly
+  counts per toggle, environment and app, kept `metrics.retentionDays` (30). The toggle page shows evaluations over
+  24 hours and 7 days, variant counts and the apps using it; the list marks toggles nobody evaluated for 30 days.
+- Audit log (`/audit.html`, `GET /api/admin/audit`): every change to toggles, environments and API tokens, with who
+  made it (preferred username from Cognito), the environment and before/after snapshots. Token secrets are never
+  recorded. The toggle page shows its own history.
+- Unleash-compatible export and import (`/api/admin/features-batch/{export,validate,import}`, buttons on the toggle
+  list). Files from Unleash's own export import as-is: toggles are created or updated, and in the target environment
+  strategies, variants and on/off state are replaced. All or nothing; validate first to see what changes. Tags,
+  context fields and dependencies are skipped with a warning; segments and custom strategies are rejected.
 - htmx UI: `/` toggles, `/feature.html?name=…` toggle details, `/playground.html` playground, `/environments.html`
   environments, `/tokens.html` API tokens, `/login.html` sign-in. ⌘K / Ctrl+K opens a command palette over pages, actions, toggles and environments.
 
@@ -86,8 +99,9 @@ unleash.on("synchronized", () => unleash.isEnabled("checkout.new-flow"));
 
 `/api/admin/features`, `/api/admin/features/{name}/environments/{env}/on|off`,
 `/api/admin/features/{name}/environments/{env}/strategies[/{id}]`, `/api/admin/features/{name}/environments/{env}/variants`,
-`/api/admin/api-tokens`,
-`/api/admin/environments`, `/api/me`. See `/swagger-ui.html` (spec: `src/main/resources/static/schema/api.yaml`).
+`PATCH|DELETE /api/admin/features/{name}`, `/api/admin/features/{name}/restore`, `/api/admin/features/{name}/usage`,
+`/api/admin/archive[/{name}]`, `/api/admin/audit`, `/api/admin/features-batch/{export,validate,import}`,
+`/api/admin/api-tokens`, `/api/admin/environments`, `/api/me`. See `/swagger-ui.html` (spec: `src/main/resources/static/schema/api.yaml`).
 
 ## Sign-in
 
@@ -102,9 +116,15 @@ Cognito groups (`cognito:groups`) grant permissions, configured under `authz` in
 
 | Group | Permissions |
 |---|---|
-| `readers` | list toggles and environments |
-| `editors` | + create, delete and switch toggles |
-| `admins` | + environments and API tokens |
+| `readers` | read toggles, environments and the audit log |
+| `developers` | + change toggles in `development` only |
+| `editors` | + change toggles in every environment, archive them |
+| `admins` | + environments, API tokens, export and import |
+
+Toggle changes in an environment need `feature:write` (all environments) or `feature:write:<environment>`. Creating and
+editing a toggle's description need either; archiving, restoring and deleting need plain `feature:write`. Export needs
+`feature:export`; import needs `feature:import` or `feature:import:<environment>`. The UI shows environments you can't
+change as read-only.
 
 Users outside these groups can sign in but get 403. SDK endpoints keep using API tokens.
 

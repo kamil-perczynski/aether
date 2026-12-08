@@ -19,6 +19,7 @@ data class Feature(
     val environments: List<FeatureEnvironment>,
     val createdAt: OffsetDateTime,
     val lastModifiedAt: OffsetDateTime,
+    val archivedAt: OffsetDateTime?,
 ) {
     fun isEnabledIn(environment: String): Boolean {
         return stateIn(environment).enabled
@@ -37,6 +38,14 @@ data class Feature(
         )
     }
 }
+
+/** Null leaves a field unchanged; a blank description clears it. */
+data class FeatureUpdate(
+    val description: String?,
+    val type: String?,
+    val stale: Boolean?,
+    val impressionData: Boolean?,
+)
 
 data class FeatureCreate(
     val name: String,

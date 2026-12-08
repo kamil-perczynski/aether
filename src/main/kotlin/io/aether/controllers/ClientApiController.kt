@@ -27,6 +27,7 @@ import java.util.HexFormat
 class ClientApiController(
     private val featureService: FeatureService,
     private val sdkAuth: SdkAuth,
+    private val sdkMetrics: SdkMetricsEndpoints,
     private val jsonMapper: JsonMapper,
 ) : KtorController {
 
@@ -58,16 +59,8 @@ class ClientApiController(
                 call.respond(toClientDto(feature))
             }
 
-            // Accepted so SDKs don't log errors; registrations and metrics aren't stored yet
-            post("/register") {
-                sdkAuth.authenticate(call, ApiTokenType.CLIENT) ?: return@post
-                call.respond(HttpStatusCode.Accepted)
-            }
-
-            post("/metrics") {
-                sdkAuth.authenticate(call, ApiTokenType.CLIENT) ?: return@post
-                call.respond(HttpStatusCode.Accepted)
-            }
+            post("/register") { sdkMetrics.register(call, ApiTokenType.CLIENT) }
+            post("/metrics") { sdkMetrics.metrics(call, ApiTokenType.CLIENT) }
         }
     }
 }

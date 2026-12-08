@@ -7,7 +7,7 @@ import io.aether.infra.oidc.OidcAuthScheme
 import io.aether.infra.oidc.OidcIdpClient
 import io.aether.infra.oidc.OidcProps
 import io.aether.infra.oidc.OidcUserinfo
-import io.github.ktor_batterypack.authz.JwtAuth
+import io.aether.infra.oidc.AetherAuth
 import io.github.ktor_batterypack.authz.PermissionChecker
 import io.github.ktor_batterypack.core.ktor.KtorController
 import io.ktor.http.URLBuilder
@@ -56,7 +56,7 @@ class OidcController(
     }
 }
 
-private fun toMeDto(auth: JwtAuth, userinfo: OidcUserinfo, permissions: Set<String>): MeDto {
+private fun toMeDto(auth: AetherAuth, userinfo: OidcUserinfo, permissions: Set<String>): MeDto {
     return MeDto(
         id = auth.id,
         username = userinfo.username,

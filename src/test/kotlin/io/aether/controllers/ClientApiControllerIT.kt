@@ -6,17 +6,18 @@ import io.aether.api.dto.ClientFeaturesDto
 import io.aether.api.dto.ClientStrategyDto
 import io.aether.api.dto.ConstraintDto
 import io.aether.api.dto.VariantDto
+import io.aether.domain.TEST_ACTOR
 import io.aether.domain.apiTokenCreate
 import io.aether.domain.constraint
 import io.aether.domain.feature.ConstraintOperator
-import io.aether.domain.feature.StrategyNames
-import io.aether.domain.strategyWrite
-import io.aether.domain.variantWrite
 import io.aether.domain.feature.FeatureService
+import io.aether.domain.feature.StrategyNames
 import io.aether.domain.featureCreate
+import io.aether.domain.strategyWrite
 import io.aether.domain.token.ApiTokenService
 import io.aether.domain.token.ApiTokenType
 import io.aether.domain.uniqueName
+import io.aether.domain.variantWrite
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -40,11 +41,11 @@ class ClientApiControllerIT : AetherIT() {
     fun `should return toggles in Unleash client format for token environment`() {
         runTest {
             // given toggles in different states and a development client token
-            val devOnly = featureService.create(featureCreate(description = "Dev only"))
-            featureService.setEnabled(devOnly.name, "development", true)
-            val prodOnly = featureService.create(featureCreate())
-            featureService.setEnabled(prodOnly.name, "production", true)
-            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
+            val devOnly = featureService.create(featureCreate(description = "Dev only"), TEST_ACTOR)
+            featureService.setEnabled(devOnly.name, "development", true, TEST_ACTOR)
+            val prodOnly = featureService.create(featureCreate(), TEST_ACTOR)
+            featureService.setEnabled(prodOnly.name, "production", true, TEST_ACTOR)
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"), TEST_ACTOR)
 
             // when an SDK fetches toggles
             val response = anonymousHttpClient.get("/api/client/features") {
@@ -78,8 +79,8 @@ class ClientApiControllerIT : AetherIT() {
     fun `should send strategies, constraints and variants of the token environment`() {
         runTest {
             // given a toggle on in development with a constrained rollout, a disabled strategy and variants
-            val feature = featureService.create(featureCreate())
-            featureService.setEnabled(feature.name, "development", true)
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
+            featureService.setEnabled(feature.name, "development", true, TEST_ACTOR)
             featureService.addStrategy(
                 feature.name,
                 "development",
@@ -89,10 +90,11 @@ class ClientApiControllerIT : AetherIT() {
                     constraints = listOf(constraint("appName", ConstraintOperator.IN, listOf("shop"), caseInsensitive = true)),
                     variants = listOf(variantWrite("red")),
                 ),
+                TEST_ACTOR,
             )
-            featureService.addStrategy(feature.name, "development", strategyWrite(StrategyNames.DEFAULT, disabled = true))
-            featureService.setVariants(feature.name, "development", listOf(variantWrite("a", weight = 300), variantWrite("b")))
-            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
+            featureService.addStrategy(feature.name, "development", strategyWrite(StrategyNames.DEFAULT, disabled = true), TEST_ACTOR)
+            featureService.setVariants(feature.name, "development", listOf(variantWrite("a", weight = 300), variantWrite("b")), TEST_ACTOR)
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"), TEST_ACTOR)
 
             // when an SDK fetches the toggle
             val response = anonymousHttpClient.get("/api/client/features/${feature.name}") {
@@ -126,10 +128,10 @@ class ClientApiControllerIT : AetherIT() {
     fun `should report a toggle with only disabled strategies as off`() {
         runTest {
             // given a toggle on in development whose only strategy is disabled
-            val feature = featureService.create(featureCreate())
-            featureService.setEnabled(feature.name, "development", true)
-            featureService.addStrategy(feature.name, "development", strategyWrite(StrategyNames.DEFAULT, disabled = true))
-            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
+            featureService.setEnabled(feature.name, "development", true, TEST_ACTOR)
+            featureService.addStrategy(feature.name, "development", strategyWrite(StrategyNames.DEFAULT, disabled = true), TEST_ACTOR)
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"), TEST_ACTOR)
 
             // when an SDK fetches it
             val body = anonymousHttpClient.get("/api/client/features/${feature.name}") {
@@ -146,7 +148,7 @@ class ClientApiControllerIT : AetherIT() {
     fun `should accept bearer prefixed token`() {
         runTest {
             // given a client token
-            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"), TEST_ACTOR)
 
             // when it is sent with a Bearer prefix
             val response = anonymousHttpClient.get("/api/client/features") {
@@ -162,8 +164,8 @@ class ClientApiControllerIT : AetherIT() {
     fun `should return 304 when toggles did not change and new ETag after a change`() {
         runTest {
             // given a toggle and the current ETag
-            val feature = featureService.create(featureCreate())
-            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"), TEST_ACTOR)
             val first = anonymousHttpClient.get("/api/client/features") { header(HttpHeaders.Authorization, token.secret) }
             val etag = first.headers[HttpHeaders.ETag]
             assertThat(etag).isNotBlank()
@@ -178,7 +180,7 @@ class ClientApiControllerIT : AetherIT() {
             assertThat(unchanged.status).isEqualTo(HttpStatusCode.NotModified)
 
             // when the toggle is turned on and the SDK polls again
-            featureService.setEnabled(feature.name, "development", true)
+            featureService.setEnabled(feature.name, "development", true, TEST_ACTOR)
             val changed = anonymousHttpClient.get("/api/client/features") {
                 header(HttpHeaders.Authorization, token.secret)
                 header(HttpHeaders.IfNoneMatch, etag)
@@ -195,7 +197,7 @@ class ClientApiControllerIT : AetherIT() {
     fun `should return 401 without a valid client token`() {
         runTest {
             // given a frontend token
-            val frontendToken = apiTokenService.create(apiTokenCreate(ApiTokenType.FRONTEND, "development"))
+            val frontendToken = apiTokenService.create(apiTokenCreate(ApiTokenType.FRONTEND, "development"), TEST_ACTOR)
 
             // when calling without a token, with an unknown token, and with a frontend token
             val missing = anonymousHttpClient.get("/api/client/features")
@@ -217,9 +219,9 @@ class ClientApiControllerIT : AetherIT() {
     fun `should return single toggle`() {
         runTest {
             // given a toggle on in production and a production token
-            val feature = featureService.create(featureCreate())
-            featureService.setEnabled(feature.name, "production", true)
-            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "production"))
+            val feature = featureService.create(featureCreate(), TEST_ACTOR)
+            featureService.setEnabled(feature.name, "production", true, TEST_ACTOR)
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "production"), TEST_ACTOR)
 
             // when an SDK fetches it by name, and a toggle that was never created
             val response = anonymousHttpClient.get("/api/client/features/${feature.name}") {
@@ -240,7 +242,7 @@ class ClientApiControllerIT : AetherIT() {
     fun `should accept SDK registration and metrics`() {
         runTest {
             // given a client token
-            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"))
+            val token = apiTokenService.create(apiTokenCreate(ApiTokenType.CLIENT, "development"), TEST_ACTOR)
 
             // when an SDK registers and sends metrics
             val register = anonymousHttpClient.post("/api/client/register") {

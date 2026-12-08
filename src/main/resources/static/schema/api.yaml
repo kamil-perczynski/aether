@@ -137,14 +137,109 @@ paths:
               schema:
                 $ref: "#/components/schemas/Feature"
         "404": { $ref: "#/components/responses/Problem" }
+    patch:
+      tags: [Admin]
+      operationId: updateFeature
+      summary: Change a toggle's description, type, stale flag or impression data
+      description: Missing fields stay as they are; an empty description clears it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeatureUpdate"
+      responses:
+        "200":
+          description: Updated toggle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
     delete:
       tags: [Admin]
-      operationId: deleteFeature
-      summary: Delete a feature toggle
+      operationId: archiveFeature
+      summary: Archive a toggle (needs feature:write for all environments)
+      description: SDKs stop receiving it and evaluate it as unknown, which is off. Restore it from the archive.
+      responses:
+        "204":
+          description: Archived
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/features/{featureName}/restore:
+    post:
+      tags: [Admin]
+      operationId: restoreFeature
+      summary: Restore an archived toggle (needs feature:write for all environments)
+      parameters:
+        - $ref: "#/components/parameters/FeatureName"
+      responses:
+        "200":
+          description: Restored toggle, with its previous configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/features/{featureName}/usage:
+    get:
+      tags: [Admin]
+      operationId: getFeatureUsage
+      summary: Evaluation counts reported by SDKs over the last 7 days
+      parameters:
+        - $ref: "#/components/parameters/FeatureName"
+      responses:
+        "200":
+          description: Usage per environment and the apps evaluating the toggle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeatureUsage"
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/archive:
+    get:
+      tags: [Admin]
+      operationId: listArchivedFeatures
+      summary: List archived toggles
+      responses:
+        "200":
+          description: Archived toggles, alphabetically
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Feature"
+  /api/admin/archive/{featureName}:
+    delete:
+      tags: [Admin]
+      operationId: deleteArchivedFeature
+      summary: Permanently delete an archived toggle (needs feature:write for all environments)
+      parameters:
+        - $ref: "#/components/parameters/FeatureName"
       responses:
         "204":
           description: Deleted
         "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/audit:
+    get:
+      tags: [Admin]
+      operationId: listAuditEvents
+      summary: Changes, newest first (needs audit:read)
+      parameters:
+        - { name: targetType, in: query, schema: { type: string }, description: "FEATURE, ENVIRONMENT or API_TOKEN" }
+        - { name: target, in: query, schema: { type: string }, description: "Name of the toggle, environment or token" }
+        - { name: environment, in: query, schema: { type: string } }
+        - { name: actor, in: query, schema: { type: string }, description: "Subject or username" }
+        - { name: before, in: query, schema: { type: integer, format: int64 }, description: "Page by event id, from nextBefore" }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 }, description: "Defaults to 50" }
+      responses:
+        "200":
+          description: A page of events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditPage"
   /api/admin/features/{featureName}/environments/{environment}/on:
     post:
       tags: [Admin]
@@ -291,6 +386,71 @@ paths:
                 $ref: "#/components/schemas/PlaygroundResponse"
         "400": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/features-batch/export:
+    post:
+      tags: [Admin]
+      operationId: exportFeatures
+      summary: Export toggles of one environment in Unleash's format (needs feature:export)
+      description: Unleash-compatible; the result can be imported into Aether or Unleash.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportRequest"
+      responses:
+        "200":
+          description: The export
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnleashExport"
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/features-batch/validate:
+    post:
+      tags: [Admin]
+      operationId: validateImport
+      summary: Check an Unleash export before importing it, and list what would change (needs feature:import)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportRequest"
+      responses:
+        "200":
+          description: Errors block the import; warnings don't
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportValidation"
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/admin/features-batch/import:
+    post:
+      tags: [Admin]
+      operationId: importFeatures
+      summary: Import an Unleash export into one environment (needs feature:import or feature:import:<environment>)
+      description: |
+        Creates missing toggles and updates existing ones. In the target environment each toggle's strategies and
+        variants are replaced and its on/off state is set from the export. All or nothing: any error rejects the import.
+        Tags, context fields, segments definitions and dependencies are skipped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportRequest"
+      responses:
+        "200":
+          description: What changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportValidation"
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /api/admin/api-tokens:
     get:
       tags: [Admin]
@@ -390,9 +550,14 @@ paths:
     post:
       tags: [Client (Unleash)]
       operationId: registerClient
-      summary: SDK registration (accepted and ignored)
+      summary: SDK registration, stored per app instance and environment
       security:
         - ApiToken: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientRegistration"
       responses:
         "202":
           description: Accepted
@@ -400,9 +565,14 @@ paths:
     post:
       tags: [Client (Unleash)]
       operationId: clientMetrics
-      summary: SDK usage metrics (accepted and ignored)
+      summary: SDK evaluation counts, aggregated per hour
       security:
         - ApiToken: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientMetrics"
       responses:
         "202":
           description: Accepted
@@ -744,6 +914,13 @@ components:
           type: string
           format: date-time
           description: Last change to the toggle, including switching it on or off
+        archivedAt:
+          type: string
+          format: date-time
+        lastEvaluatedAt:
+          type: string
+          format: date-time
+          description: Last time an SDK reported evaluating the toggle, in any environment
     FeatureList:
       type: object
       required: [environments, features]
@@ -1027,3 +1204,409 @@ components:
           $ref: "#/components/schemas/Constraint"
         matches:
           type: boolean
+    FeatureUpdate:
+      type: object
+      properties:
+        description:
+          type: string
+          maxLength: 1000
+        type:
+          type: string
+          description: "One of: release, experiment, operational, kill-switch, permission."
+          pattern: "^(release|experiment|operational|kill-switch|permission)$"
+        stale:
+          type: boolean
+        impressionData:
+          type: boolean
+    FeatureUsage:
+      type: object
+      required: [feature, environments, apps]
+      properties:
+        feature:
+          type: string
+        lastEvaluatedAt:
+          type: string
+          format: date-time
+        environments:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnvironmentUsage"
+        apps:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppUsage"
+    EnvironmentUsage:
+      type: object
+      required: [environment, last24h, last7d, variants7d]
+      properties:
+        environment:
+          type: string
+        last24h:
+          $ref: "#/components/schemas/UsageCounts"
+        last7d:
+          $ref: "#/components/schemas/UsageCounts"
+        variants7d:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        lastEvaluatedAt:
+          type: string
+          format: date-time
+    UsageCounts:
+      type: object
+      required: ["yes", "no"]
+      properties:
+        "yes":
+          type: integer
+          format: int64
+        "no":
+          type: integer
+          format: int64
+    AppUsage:
+      type: object
+      required: [appName, environment, lastSeen]
+      properties:
+        appName:
+          type: string
+        environment:
+          type: string
+        lastSeen:
+          type: string
+          format: date-time
+    AuditPage:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+        nextBefore:
+          type: integer
+          format: int64
+          description: Pass as before for the next page; missing on the last page
+    AuditEvent:
+      type: object
+      required: [id, occurredAt, actorId, actorName, action, targetType, targetName]
+      properties:
+        id:
+          type: integer
+          format: int64
+        occurredAt:
+          type: string
+          format: date-time
+        actorId:
+          type: string
+        actorName:
+          type: string
+        action:
+          type: string
+        targetType:
+          type: string
+        targetName:
+          type: string
+        environment:
+          type: string
+        before:
+          description: State before the change, when it had one
+        after:
+          description: State after the change, when it has one
+    ClientRegistration:
+      type: object
+      properties:
+        appName:
+          type: string
+        instanceId:
+          type: string
+        sdkVersion:
+          type: string
+    ClientMetrics:
+      type: object
+      properties:
+        appName:
+          type: string
+        instanceId:
+          type: string
+        bucket:
+          type: object
+          properties:
+            start:
+              type: string
+              format: date-time
+            stop:
+              type: string
+              format: date-time
+            toggles:
+              type: object
+              description: "Per toggle: {yes, no, variants: {name: count}}"
+    ExportRequest:
+      type: object
+      required: [environment]
+      properties:
+        environment:
+          type: string
+          minLength: 1
+        features:
+          type: array
+          description: Toggle names; all active toggles when empty or missing
+          items:
+            type: string
+        downloadFile:
+          type: boolean
+          description: Send the export as a file attachment
+    ImportRequest:
+      type: object
+      required: [environment, data]
+      properties:
+        project:
+          type: string
+          description: Accepted for Unleash compatibility; Aether has one project
+        environment:
+          type: string
+          minLength: 1
+        data:
+          $ref: "#/components/schemas/UnleashExport"
+    UnleashExport:
+      type: object
+      required: [features]
+      properties:
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportFeature"
+        featureStrategies:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportStrategy"
+        featureEnvironments:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportFeatureEnvironment"
+        contextFields:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportContextField"
+        featureTags:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportFeatureTag"
+        segments:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportSegment"
+        tagTypes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportTagType"
+        dependencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportDependency"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportLink"
+    ExportFeature:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+        type:
+          type: string
+        description:
+          type: string
+        project:
+          type: string
+        stale:
+          type: boolean
+        impressionData:
+          type: boolean
+        archived:
+          type: boolean
+    ExportStrategy:
+      type: object
+      required: [name, featureName]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        featureName:
+          type: string
+        title:
+          type: string
+        parameters:
+          type: object
+          additionalProperties:
+            type: string
+        constraints:
+          type: array
+          items:
+            $ref: "#/components/schemas/Constraint"
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/Variant"
+        disabled:
+          type: boolean
+        sortOrder:
+          type: integer
+        segments:
+          type: array
+          description: Segment ids; Aether rejects strategies that use segments
+          items:
+            type: integer
+    ExportFeatureEnvironment:
+      type: object
+      required: [featureName]
+      properties:
+        featureName:
+          type: string
+        name:
+          type: string
+        environment:
+          type: string
+        enabled:
+          type: boolean
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/Variant"
+    ImportValidation:
+      type: object
+      required: [errors, warnings, permissions, created, updated, turnedOn, turnedOff]
+      properties:
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportIssue"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportIssue"
+        permissions:
+          type: array
+          description: Always empty; kept for Unleash compatibility (missing permissions are a 403)
+          items:
+            $ref: "#/components/schemas/ImportIssue"
+        created:
+          type: array
+          items:
+            type: string
+        updated:
+          type: array
+          items:
+            type: string
+        turnedOn:
+          type: array
+          items:
+            type: string
+        turnedOff:
+          type: array
+          items:
+            type: string
+    ImportIssue:
+      type: object
+      required: [message, affectedItems]
+      properties:
+        message:
+          type: string
+        affectedItems:
+          type: array
+          items:
+            type: string
+    ExportContextField:
+      type: object
+      description: Read for Unleash compatibility and skipped
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        stickiness:
+          type: boolean
+        sortOrder:
+          type: integer
+        legalValues:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportLegalValue"
+    ExportLegalValue:
+      type: object
+      properties:
+        value:
+          type: string
+        description:
+          type: string
+    ExportFeatureTag:
+      type: object
+      description: Read for Unleash compatibility and skipped
+      properties:
+        featureName:
+          type: string
+        tagType:
+          type: string
+        tagValue:
+          type: string
+    ExportTagType:
+      type: object
+      description: Read for Unleash compatibility and skipped
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        icon:
+          type: string
+        color:
+          type: string
+    ExportSegment:
+      type: object
+      description: Read for Unleash compatibility and skipped
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        constraints:
+          type: array
+          items:
+            $ref: "#/components/schemas/Constraint"
+    ExportDependency:
+      type: object
+      description: Read for Unleash compatibility and skipped
+      properties:
+        feature:
+          type: string
+        dependencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportParentDependency"
+    ExportParentDependency:
+      type: object
+      properties:
+        feature:
+          type: string
+        enabled:
+          type: boolean
+        variants:
+          type: array
+          items:
+            type: string
+    ExportLink:
+      type: object
+      description: Read for Unleash compatibility and skipped
+      properties:
+        featureName:
+          type: string
+        url:
+          type: string
+        title:
+          type: string

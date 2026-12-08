@@ -39,8 +39,9 @@ object VariantRules {
         if (variableCount == 0 && fixedTotal != TOTAL_WEIGHT) {
             invalid("fixed weights add up to ${fixedTotal / 10.0}%, they must add up to 100%")
         }
-        if (variableCount > 0 && fixedTotal >= TOTAL_WEIGHT) {
-            invalid("fixed weights add up to ${fixedTotal / 10.0}%, leaving nothing for the other variants")
+        // Fixed weights may take everything: Unleash then gives the variable variants 0, a way to park them
+        if (variableCount > 0 && fixedTotal > TOTAL_WEIGHT) {
+            invalid("fixed weights add up to ${fixedTotal / 10.0}%, more than 100%")
         }
 
         // Like Unleash, the first variable variants take the remainder so the total is exactly 1000
