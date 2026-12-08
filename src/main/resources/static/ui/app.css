@@ -150,7 +150,22 @@ body:has(> .sidebar, > .sidebar-placeholder) {
 .nav {
     display: flex;
     flex-direction: column;
+    gap: 18px;
+}
+
+.nav-section {
+    display: flex;
+    flex-direction: column;
     gap: 2px;
+}
+
+.nav-section-title {
+    padding: 0 12px 6px;
+    color: var(--faint);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
 }
 
 .nav a, .nav-button {
@@ -823,7 +838,7 @@ body:has(> .sidebar, > .sidebar-placeholder) {
     }
 }
 
-/* ---- aether ---- */
+/* ---- Aether ---- */
 
 .switch {
     position: relative;
@@ -1311,8 +1326,17 @@ kbd {
     .nav {
         flex: 1;
         flex-direction: row;
+        gap: 2px;
         overflow-x: auto;
         scrollbar-width: none;
+    }
+
+    .nav-section {
+        display: contents;
+    }
+
+    .nav-section-title {
+        display: none;
     }
 
     .nav a {
@@ -2195,3 +2219,76 @@ button.link {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* ---- permissions playground ---- */
+
+.perm-groups {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.chip-toggle {
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.chip-toggle.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--text);
+}
+
+.perm-matrix td, .perm-matrix th {
+    vertical-align: middle;
+}
+
+.perm-environments {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.perm-matrix td:first-child {
+    width: 40%;
+}
+
+.perm-cell {
+    white-space: nowrap;
+}
+
+.perm-cell.allowed {
+    background: var(--success-soft);
+}
+
+.perm-cell.denied {
+    background: var(--danger-soft);
+}
+
+.perm-mark {
+    width: 16px;
+    display: inline-block;
+    font-weight: 700;
+}
+
+.perm-cell.allowed .perm-mark {
+    color: var(--success);
+}
+
+.perm-cell.denied .perm-mark {
+    color: var(--danger);
+}
+
+.perm-via {
+    margin-left: 6px;
+    color: var(--muted);
+    font-size: 12px;
+}
+

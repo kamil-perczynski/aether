@@ -10,7 +10,7 @@ import org.koin.core.annotation.Singleton
 class FeatureAccess(private val permissionChecker: PermissionChecker) {
 
     fun canWriteIn(auth: Auth, environment: String): Boolean {
-        return permissionChecker.hasPermission(auth, FEATURE_WRITE) || permissionChecker.hasPermission(auth, featureWriteIn(environment))
+        return allows(auth, AccessAction.SWITCH_TOGGLES, environment)
     }
 
     fun checkWriteIn(auth: Auth, environment: String) {
@@ -21,16 +21,19 @@ class FeatureAccess(private val permissionChecker: PermissionChecker) {
 
     // Importing is its own permission: an import rewrites many toggles at once, unlike everyday edits
     fun checkImportIn(auth: Auth, environment: String) {
-        if (!permissionChecker.hasPermission(auth, FEATURE_IMPORT) && !permissionChecker.hasPermission(auth, featureImportIn(environment))) {
+        if (!allows(auth, AccessAction.IMPORT, environment)) {
             throw PermissionDeniedException(featureImportIn(environment))
         }
     }
 
     // Creating and describing a toggle changes no environment, so any write permission is enough
     fun checkWriteAny(auth: Auth) {
-        val granted = permissionChecker.findPermissions(auth)
-        if (granted.none { it == FEATURE_WRITE || it.startsWith("$FEATURE_WRITE:") }) {
+        if (!allows(auth, AccessAction.CREATE_TOGGLES, null)) {
             throw PermissionDeniedException(FEATURE_WRITE)
         }
+    }
+
+    private fun allows(auth: Auth, action: AccessAction, environment: String?): Boolean {
+        return action.requirement.grantedBy(permissionChecker.findPermissions(auth), environment) != null
     }
 }

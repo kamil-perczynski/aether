@@ -10,7 +10,7 @@ ktor:
     modules:
       - io.aether.ApplicationKt.configureServer
   banner: |
-    aether started · http://localhost:8080
+    Aether started · http://localhost:8080
 
 database:
   url: jdbc:postgresql://localhost:5432/aether
@@ -35,6 +35,7 @@ authz:
   # feature:write covers every environment; feature:write:<environment> grants one. Archiving, restoring and
   # deleting toggles affect all environments, so they need plain feature:write.
   # feature:export and feature:import (or feature:import:<environment>) govern Unleash-format export and import.
+  # permission:read opens the permissions playground, which shows what any set of groups may do.
   groups:
     readers:
       permissions:
@@ -64,3 +65,4 @@ authz:
         - audit:read
         - feature:export
         - feature:import
+        - permission:read

@@ -1,4 +1,4 @@
-# aether
+# Aether
 
 Feature toggle service compatible with the [Unleash](https://www.getunleash.io/) SDKs, on
 [ktor-batterypack](https://kamil-perczynski.github.io/ktor-batterypack-docs/) 0.0.15-alpha.
@@ -65,6 +65,10 @@ Unleash Java SDK over real HTTP.
   list). Files from Unleash's own export import as-is: toggles are created or updated, and in the target environment
   strategies, variants and on/off state are replaced. All or nothing; validate first to see what changes. Tags,
   context fields and dependencies are skipped with a warning; segments and custom strategies are rejected.
+- Permissions playground (`/permissions.html`, `POST /api/admin/permissions/evaluate`, needs `permission:read`): enter
+  OIDC groups (defaults to yours) and see a matrix of allowed and denied actions per environment, plus global ones,
+  with the permission and group behind each answer or the permission that would allow it. It uses the same rules as
+  the API checks.
 - htmx UI: `/` toggles, `/feature.html?name=…` toggle details, `/playground.html` playground, `/environments.html`
   environments, `/tokens.html` API tokens, `/login.html` sign-in. ⌘K / Ctrl+K opens a command palette over pages, actions, toggles and environments.
 
@@ -119,7 +123,7 @@ Cognito groups (`cognito:groups`) grant permissions, configured under `authz` in
 | `readers` | read toggles, environments and the audit log |
 | `developers` | + change toggles in `development` only |
 | `editors` | + change toggles in every environment, archive them |
-| `admins` | + environments, API tokens, export and import |
+| `admins` | + environments, API tokens, export and import, the permissions playground |
 
 Toggle changes in an environment need `feature:write` (all environments) or `feature:write:<environment>`. Creating and
 editing a toggle's description need either; archiving, restoring and deleting need plain `feature:write`. Export needs

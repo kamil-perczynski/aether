@@ -330,6 +330,17 @@ htmx.onLoad(function (content) {
     content.querySelectorAll(".cmdk-trigger kbd").forEach(function (kbd) {
         kbd.textContent = mac ? "⌘K" : "Ctrl K";
     });
+    const permissionLinks = content.querySelectorAll("a[data-permission]");
+    if (permissionLinks.length) {
+        loadMe().then(function (me) {
+            permissionLinks.forEach(function (link) {
+                link.hidden = !hasPermission(me, link.dataset.permission);
+            });
+            content.querySelectorAll(".nav-admin").forEach(function (section) {
+                section.hidden = !section.querySelector("a[data-permission]:not([hidden])");
+            });
+        });
+    }
     content.querySelectorAll("a[data-nav]").forEach(function (link) {
         const href = link.getAttribute("href");
         const path = window.location.pathname;
@@ -473,6 +484,7 @@ const PALETTE_COMMANDS = [
     { group: "Pages", label: "Playground", href: "/playground.html" },
     { group: "Pages", label: "Audit log", href: "/audit.html" },
     { group: "Pages", label: "Archived toggles", href: "/archive.html" },
+    { group: "Pages", label: "Permissions", href: "/permissions.html" },
     { group: "Pages", label: "Environments", href: "/environments.html" },
     { group: "Pages", label: "API tokens", href: "/tokens.html" },
     { group: "Pages", label: "API docs", href: "/swagger-ui.html" },
