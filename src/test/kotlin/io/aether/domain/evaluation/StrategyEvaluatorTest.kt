@@ -17,9 +17,9 @@ class StrategyEvaluatorTest {
         val strategy = strategy(StrategyNames.DEFAULT, constraints = listOf(constraint("country", ConstraintOperator.IN, listOf("PL"))))
 
         // then only Polish contexts match
-        assertThat(evaluator.isEnabled(strategy, "f", EvaluationContext(properties = mapOf("country" to "PL")))).isTrue()
-        assertThat(evaluator.isEnabled(strategy, "f", EvaluationContext(properties = mapOf("country" to "DE")))).isFalse()
-        assertThat(evaluator.isEnabled(strategy(StrategyNames.DEFAULT), "f", EvaluationContext())).isTrue()
+        assertThat(evaluator.explain(strategy, "f", EvaluationContext(properties = mapOf("country" to "PL"))).enabled).isTrue()
+        assertThat(evaluator.explain(strategy, "f", EvaluationContext(properties = mapOf("country" to "DE"))).enabled).isFalse()
+        assertThat(evaluator.explain(strategy(StrategyNames.DEFAULT), "f", EvaluationContext()).enabled).isTrue()
     }
 
     @Test
@@ -28,12 +28,12 @@ class StrategyEvaluatorTest {
         val strategy = strategy(StrategyNames.FLEXIBLE_ROLLOUT, mapOf("rollout" to "30", "stickiness" to "userId", "groupId" to "g"))
 
         // when evaluating many users
-        val enabled = (1..10_000).count { evaluator.isEnabled(strategy, "f", EvaluationContext(userId = "user-$it")) }
+        val enabled = (1..10_000).count { evaluator.explain(strategy, "f", EvaluationContext(userId = "user-$it")).enabled }
 
         // then about 30% are in, and the same users every time
         assertThat(enabled).isBetween(2800, 3200)
-        val first = (1..100).map { evaluator.isEnabled(strategy, "f", EvaluationContext(userId = "user-$it")) }
-        val again = (1..100).map { evaluator.isEnabled(strategy, "f", EvaluationContext(userId = "user-$it")) }
+        val first = (1..100).map { evaluator.explain(strategy, "f", EvaluationContext(userId = "user-$it")).enabled }
+        val again = (1..100).map { evaluator.explain(strategy, "f", EvaluationContext(userId = "user-$it")).enabled }
         assertThat(again).isEqualTo(first)
     }
 
@@ -44,8 +44,8 @@ class StrategyEvaluatorTest {
         val at72 = strategy(StrategyNames.FLEXIBLE_ROLLOUT, mapOf("rollout" to "72", "stickiness" to "userId", "groupId" to "gr1"))
 
         // then the user is in at 73% and out at 72%
-        assertThat(evaluator.isEnabled(at73, "f", EvaluationContext(userId = "123"))).isTrue()
-        assertThat(evaluator.isEnabled(at72, "f", EvaluationContext(userId = "123"))).isFalse()
+        assertThat(evaluator.explain(at73, "f", EvaluationContext(userId = "123")).enabled).isTrue()
+        assertThat(evaluator.explain(at72, "f", EvaluationContext(userId = "123")).enabled).isFalse()
     }
 
     @Test
@@ -54,11 +54,11 @@ class StrategyEvaluatorTest {
         val all = strategy(StrategyNames.FLEXIBLE_ROLLOUT, mapOf("rollout" to "100"))
         val byTenant = strategy(StrategyNames.FLEXIBLE_ROLLOUT, mapOf("rollout" to "100", "stickiness" to "tenantId"))
 
-        assertThat(evaluator.isEnabled(none, "f", EvaluationContext(userId = "u"))).isFalse()
+        assertThat(evaluator.explain(none, "f", EvaluationContext(userId = "u")).enabled).isFalse()
         // default stickiness falls back to a random id, so anonymous contexts are still rolled out
-        assertThat(evaluator.isEnabled(all, "f", EvaluationContext())).isTrue()
-        assertThat(evaluator.isEnabled(byTenant, "f", EvaluationContext(userId = "u"))).isFalse()
-        assertThat(evaluator.isEnabled(byTenant, "f", EvaluationContext(properties = mapOf("tenantId" to "acme")))).isTrue()
+        assertThat(evaluator.explain(all, "f", EvaluationContext()).enabled).isTrue()
+        assertThat(evaluator.explain(byTenant, "f", EvaluationContext(userId = "u")).enabled).isFalse()
+        assertThat(evaluator.explain(byTenant, "f", EvaluationContext(properties = mapOf("tenantId" to "acme"))).enabled).isTrue()
     }
 
     @Test
@@ -67,22 +67,22 @@ class StrategyEvaluatorTest {
         val addresses = strategy(StrategyNames.REMOTE_ADDRESS, mapOf("IPs" to "10.0.0.1, 192.168.1.0/24, 2001:db8::/32"))
         val hosts = strategy(StrategyNames.APPLICATION_HOSTNAME, mapOf("hostNames" to "WEB-1.example.com"))
 
-        assertThat(evaluator.isEnabled(users, "f", EvaluationContext(userId = "bob"))).isTrue()
-        assertThat(evaluator.isEnabled(users, "f", EvaluationContext(userId = "carol"))).isFalse()
-        assertThat(evaluator.isEnabled(users, "f", EvaluationContext())).isFalse()
+        assertThat(evaluator.explain(users, "f", EvaluationContext(userId = "bob")).enabled).isTrue()
+        assertThat(evaluator.explain(users, "f", EvaluationContext(userId = "carol")).enabled).isFalse()
+        assertThat(evaluator.explain(users, "f", EvaluationContext()).enabled).isFalse()
 
-        assertThat(evaluator.isEnabled(addresses, "f", EvaluationContext(remoteAddress = "10.0.0.1"))).isTrue()
-        assertThat(evaluator.isEnabled(addresses, "f", EvaluationContext(remoteAddress = "192.168.1.200"))).isTrue()
-        assertThat(evaluator.isEnabled(addresses, "f", EvaluationContext(remoteAddress = "192.168.2.1"))).isFalse()
-        assertThat(evaluator.isEnabled(addresses, "f", EvaluationContext(remoteAddress = "2001:db8:1::5"))).isTrue()
-        assertThat(evaluator.isEnabled(addresses, "f", EvaluationContext(remoteAddress = "not-an-ip"))).isFalse()
+        assertThat(evaluator.explain(addresses, "f", EvaluationContext(remoteAddress = "10.0.0.1")).enabled).isTrue()
+        assertThat(evaluator.explain(addresses, "f", EvaluationContext(remoteAddress = "192.168.1.200")).enabled).isTrue()
+        assertThat(evaluator.explain(addresses, "f", EvaluationContext(remoteAddress = "192.168.2.1")).enabled).isFalse()
+        assertThat(evaluator.explain(addresses, "f", EvaluationContext(remoteAddress = "2001:db8:1::5")).enabled).isTrue()
+        assertThat(evaluator.explain(addresses, "f", EvaluationContext(remoteAddress = "not-an-ip")).enabled).isFalse()
 
-        assertThat(evaluator.isEnabled(hosts, "f", EvaluationContext())).isTrue()
-        assertThat(StrategyEvaluator("web-2").isEnabled(hosts, "f", EvaluationContext())).isFalse()
+        assertThat(evaluator.explain(hosts, "f", EvaluationContext()).enabled).isTrue()
+        assertThat(StrategyEvaluator("web-2").explain(hosts, "f", EvaluationContext()).enabled).isFalse()
     }
 
     @Test
     fun `should never enable unknown strategies`() {
-        assertThat(evaluator.isEnabled(strategy("gradualRolloutRandom"), "f", EvaluationContext())).isFalse()
+        assertThat(evaluator.explain(strategy("gradualRolloutRandom"), "f", EvaluationContext()).enabled).isFalse()
     }
 }

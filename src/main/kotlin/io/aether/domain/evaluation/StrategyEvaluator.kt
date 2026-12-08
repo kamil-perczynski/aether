@@ -10,8 +10,16 @@ private val IPV4_LITERAL = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
 /** The Unleash built-in strategies; unknown strategies are never enabled. */
 class StrategyEvaluator(private val hostname: String) {
 
-    fun isEnabled(strategy: Strategy, featureName: String, context: EvaluationContext): Boolean {
-        return ConstraintEvaluator.matchesAll(strategy.constraints, context) && matchesStrategy(strategy, featureName, context)
+    // Checks every constraint and the parameters even after a failure, so the playground can show all of them
+    fun explain(strategy: Strategy, featureName: String, context: EvaluationContext): StrategyEvaluation {
+        val constraints = strategy.constraints.map { ConstraintEvaluation(it, ConstraintEvaluator.matches(it, context)) }
+        val parametersMatch = matchesStrategy(strategy, featureName, context)
+        return StrategyEvaluation(
+            strategy = strategy,
+            constraints = constraints,
+            parametersMatch = parametersMatch,
+            enabled = !strategy.disabled && parametersMatch && constraints.all { it.matches },
+        )
     }
 
     private fun matchesStrategy(strategy: Strategy, featureName: String, context: EvaluationContext): Boolean {
