@@ -47,7 +47,7 @@ class FeatureControllerIT : AetherIT() {
             assertThat(feature.type).isEqualTo("kill-switch")
             assertThat(feature.description).isEqualTo("New checkout")
             assertThat(feature.project).isEqualTo("default")
-            assertThat(feature.environments).containsExactly(
+            assertThat(seeded(feature.environments)).containsExactly(
                 FeatureEnvironmentDto(name = "development", enabled = false),
                 FeatureEnvironmentDto(name = "production", enabled = false),
             )
@@ -136,10 +136,10 @@ class FeatureControllerIT : AetherIT() {
             // then both are returned in name order alongside the environments
             assertThat(response.status).isEqualTo(HttpStatusCode.OK)
             val list = response.body<FeatureListDto>()
-            assertThat(list.environments.map { it.name }).containsExactly("development", "production")
+            assertThat(list.environments.map { it.name }).containsSubsequence("development", "production")
             val own = list.features.filter { it.name.startsWith(prefix) }
             assertThat(own.map { it.name }).containsExactly("$prefix-alpha", "$prefix-zeta")
-            assertThat(own[0].environments.map { it.enabled }).containsExactly(false, true)
+            assertThat(seeded(own[0].environments).map { it.enabled }).containsExactly(false, true)
         }
     }
 
@@ -155,7 +155,7 @@ class FeatureControllerIT : AetherIT() {
             // then only development is on and the toggle counts as modified
             assertThat(on.status).isEqualTo(HttpStatusCode.OK)
             val enabled = on.body<FeatureDto>()
-            assertThat(enabled.environments.map { it.enabled }).containsExactly(true, false)
+            assertThat(seeded(enabled.environments).map { it.enabled }).containsExactly(true, false)
             assertThat(enabled.lastModifiedAt).isAfter(created.lastModifiedAt)
             assertThat(enabled.createdAt).isEqualTo(created.createdAt)
 
@@ -164,7 +164,7 @@ class FeatureControllerIT : AetherIT() {
 
             // then it is off everywhere and modified again
             val disabled = off.body<FeatureDto>()
-            assertThat(disabled.environments.map { it.enabled }).containsExactly(false, false)
+            assertThat(seeded(disabled.environments).map { it.enabled }).containsExactly(false, false)
             assertThat(disabled.lastModifiedAt).isAfter(enabled.lastModifiedAt)
             assertThat(featureService.find(created.name).isEnabledIn("development")).isFalse()
         }
@@ -183,7 +183,7 @@ class FeatureControllerIT : AetherIT() {
             // then it stays on and does not count as modified
             assertThat(response.status).isEqualTo(HttpStatusCode.OK)
             val body = response.body<FeatureDto>()
-            assertThat(body.environments.map { it.enabled }).containsExactly(true, false)
+            assertThat(seeded(body.environments).map { it.enabled }).containsExactly(true, false)
             assertThat(body.lastModifiedAt).isEqualTo(enabled.lastModifiedAt)
         }
     }
@@ -222,7 +222,7 @@ class FeatureControllerIT : AetherIT() {
             assertThat(response.status).isEqualTo(HttpStatusCode.OK)
             val body = response.body<FeatureDto>()
             assertThat(body.description).isEqualTo("Dark theme")
-            assertThat(body.environments.map { it.enabled }).containsExactly(false, true)
+            assertThat(seeded(body.environments).map { it.enabled }).containsExactly(false, true)
             assertThat(body.createdAt).isEqualTo(feature.createdAt)
             assertThat(body.lastModifiedAt).isEqualTo(feature.lastModifiedAt)
         }
@@ -255,4 +255,9 @@ class FeatureControllerIT : AetherIT() {
             assertThat(httpClient.delete("/api/admin/features/${feature.name}").status).isEqualTo(HttpStatusCode.NotFound)
         }
     }
+}
+
+// Other tests add environments to the shared database; only the seeded ones are known here
+private fun seeded(environments: List<FeatureEnvironmentDto>): List<FeatureEnvironmentDto> {
+    return environments.filter { it.name == "development" || it.name == "production" }
 }

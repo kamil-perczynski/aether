@@ -7,11 +7,16 @@ import io.github.ktor_batterypack.authz.KtorBatterypackAuthzModule
 import io.github.ktor_batterypack.core.KtorBatterypackCoreModule
 import io.github.ktor_batterypack.core.di.BootstrapCallback
 import io.github.ktor_batterypack.core.ktor.KtorProps
+import io.github.ktor_batterypack.core.ktor.client.KtorHttpClientPlugin
 import io.github.ktor_batterypack.database.DatabaseProps
 import io.github.ktor_batterypack.database.KtorBatterypackDatabaseModule
 import io.github.ktor_batterypack.database.flyway.FlywayMigrations
 import io.github.ktor_batterypack.database.flyway.FlywayProps
 import io.github.ktor_batterypack.metrics.KtorBatterypackMetricsModule
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.java.Java
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.defaultRequest
 import io.ktor.server.auth.oidc.OidcProvider
 import io.ktor.utils.io.ExperimentalKtorApi
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -19,6 +24,7 @@ import org.koin.core.annotation.ComponentScan
 import org.koin.core.annotation.Configuration
 import org.koin.core.annotation.KoinApplication
 import org.koin.core.annotation.Module
+import org.koin.core.annotation.Named
 import org.koin.core.annotation.Singleton
 import javax.sql.DataSource
 
@@ -66,6 +72,25 @@ class AetherModule {
     @Singleton
     fun oidcProps(configMap: ConfigMap): OidcProps {
         return configMap.oidc
+    }
+
+    // Not KtorHttpClientFactory: its header logging would log every userinfo call
+    @Singleton
+    @Named("oidc")
+    fun oidcHttpClient(props: OidcProps, plugins: List<KtorHttpClientPlugin>): HttpClient {
+        return HttpClient(Java) {
+            expectSuccess = false
+            install(HttpTimeout) {
+                connectTimeoutMillis = props.connectTimeoutMs
+                requestTimeoutMillis = props.readTimeoutMs
+            }
+            defaultRequest {
+                url(props.baseUrl)
+            }
+            for (plugin in plugins) {
+                plugin.register(this)
+            }
+        }
     }
 
     @OptIn(ExperimentalKtorApi::class)

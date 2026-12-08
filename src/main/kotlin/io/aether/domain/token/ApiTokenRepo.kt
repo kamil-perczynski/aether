@@ -5,6 +5,7 @@ interface ApiTokenRepo {
     fun find(id: Long): ApiToken
     fun tryFind(id: Long): ApiToken?
     fun tryFindBySecret(secret: String): ApiToken?
+    fun existsForEnvironment(environment: String): Boolean
     fun create(token: ApiToken): ApiToken
     fun delete(token: ApiToken)
 }

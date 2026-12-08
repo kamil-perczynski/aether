@@ -7,7 +7,10 @@ import io.micrometer.core.annotation.Timed
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
 import org.koin.core.annotation.Singleton
 
 @Singleton
@@ -29,6 +32,27 @@ class ExposedEnvironmentRepo : EnvironmentRepo {
             .where { EnvironmentsTable.name eq name }
             .singleOrNull()
             ?.let(::toEnvironment)
+    }
+
+    override fun create(environment: Environment): Environment {
+        EnvironmentsTable.insert {
+            it[name] = environment.name
+            it[type] = environment.type
+            it[sortOrder] = environment.sortOrder
+        }
+        return find(environment.name)
+    }
+
+    override fun update(environment: Environment): Environment {
+        EnvironmentsTable.update({ EnvironmentsTable.name eq environment.name }) {
+            it[type] = environment.type
+            it[sortOrder] = environment.sortOrder
+        }
+        return find(environment.name)
+    }
+
+    override fun delete(environment: Environment) {
+        EnvironmentsTable.deleteWhere { EnvironmentsTable.name eq environment.name }
     }
 
     private fun toEnvironment(row: ResultRow): Environment {

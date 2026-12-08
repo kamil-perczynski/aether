@@ -40,7 +40,10 @@ Unleash Java SDK over real HTTP.
 - Simple on/off toggles, switched per environment (`development`, `production`).
 - API tokens (`client` for server SDKs, `frontend` for browser/mobile SDKs), each scoped to one environment.
   Format matches Unleash: `*:<environment>.<random>`.
-- htmx UI: `/` toggles, `/feature.html?name=…` toggle details, `/tokens.html` API tokens.
+- Environments: create, change type and order, delete. New environments start with every toggle off. Names are
+  fixed because API tokens embed them, and an environment that still has tokens can't be deleted.
+- htmx UI: `/` toggles, `/feature.html?name=…` toggle details, `/environments.html` environments, `/tokens.html` API
+  tokens, `/login.html` sign-in. ⌘K / Ctrl+K opens a command palette over pages, actions, toggles and environments.
 
 ## Unleash compatibility
 
@@ -68,13 +71,16 @@ unleash.on("synchronized", () => unleash.isEnabled("checkout.new-flow"));
 ## Admin API
 
 `/api/admin/features`, `/api/admin/features/{name}/environments/{env}/on|off`, `/api/admin/api-tokens`,
-`/api/admin/environments`. See `/swagger-ui.html` (spec: `src/main/resources/static/schema/api.yaml`).
+`/api/admin/environments`, `/api/me`. See `/swagger-ui.html` (spec: `src/main/resources/static/schema/api.yaml`).
 
 ## Sign-in
 
 The UI and admin API need a Cognito login (OIDC authorization code flow with PKCE). After the callback the access token
-is kept in an `HttpOnly` `access_token` cookie and verified on every admin request; when it expires the UI sends the
-browser back to `/oidc/cognito/login`. `/auth/sign-out` clears it and ends the hosted UI session.
+is kept in an `HttpOnly` `access_token` cookie and verified on every admin request. Signed out or expired, the UI shows
+`/login.html` with a button to continue to Cognito. `/auth/sign-out` clears the cookie and ends the hosted UI session.
+
+`GET /api/me` (the user menu in the header) returns the profile from Cognito's `/oauth2/userInfo`, called with the
+access token, plus the groups and permissions from the token.
 
 Cognito groups (`cognito:groups`) grant permissions, configured under `authz` in `application.yaml`:
 
@@ -82,7 +88,7 @@ Cognito groups (`cognito:groups`) grant permissions, configured under `authz` in
 |---|---|
 | `readers` | list toggles and environments |
 | `editors` | + create, delete and switch toggles |
-| `admins` | + API tokens |
+| `admins` | + environments and API tokens |
 
 Users outside these groups can sign in but get 403. SDK endpoints keep using API tokens.
 
