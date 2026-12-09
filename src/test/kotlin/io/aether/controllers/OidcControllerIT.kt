@@ -7,6 +7,7 @@ import io.aether.domain.uniqueName
 import io.ktor.client.call.body
 import io.ktor.client.request.cookie
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
@@ -34,6 +35,36 @@ class OidcControllerIT : AetherIT() {
             assertThat(location.parameters["code_challenge_method"]).isEqualTo("S256")
             assertThat(location.parameters["resource"]).isEqualTo("http://localhost:8080")
             assertThat(location.parameters["scope"]!!.split(" ")).contains("openid")
+        }
+    }
+
+    @Test
+    fun `should build the callback from the forwarded scheme and host behind a proxy`() {
+        runTest {
+            // when the browser starts a login through a TLS-terminating proxy
+            val response = anonymousHttpClient.get("/oidc/cognito/login") {
+                header("X-Forwarded-Proto", "https")
+                header("X-Forwarded-Host", "aether.example.com")
+            }
+
+            // then the identity provider is told to call back to the public https URL
+            assertThat(response.status).isEqualTo(HttpStatusCode.Found)
+            val location = Url(response.headers[HttpHeaders.Location]!!)
+            assertThat(location.parameters["redirect_uri"]).isEqualTo("https://aether.example.com/oidc/cognito/callback")
+        }
+    }
+
+    @Test
+    fun `should mark the access token cookie secure behind an https proxy`() {
+        runTest {
+            // when a user signs out through a TLS-terminating proxy
+            val response = httpClient.get("/auth/sign-out") {
+                header("X-Forwarded-Proto", "https")
+            }
+
+            // then the cookie keeps the Secure flag the browser saw it with
+            val cookie = response.headers.getAll(HttpHeaders.SetCookie)!!.single { it.startsWith("access_token=") }
+            assertThat(cookie).contains("Secure")
         }
     }
 

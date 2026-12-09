@@ -6,6 +6,7 @@ import io.ktor.server.auth.oidc.Oidc
 import io.ktor.server.auth.oidc.OidcProvider
 import io.ktor.server.auth.oidc.OidcStateEncryptionKey
 import io.ktor.server.auth.oidc.OidcToken
+import io.ktor.server.plugins.forwardedheaders.XForwardedHeaders
 import io.ktor.server.response.respondRedirect
 import io.ktor.utils.io.ExperimentalKtorApi
 import kotlinx.coroutines.runBlocking
@@ -27,6 +28,8 @@ class OidcProviderFactory(
 
     // Registration runs discovery, which is suspend; this happens once while the server starts
     fun create(): OidcProvider {
+        // Behind a TLS-terminating proxy the callback URL and the cookie's Secure flag come from the forwarded scheme
+        app.install(XForwardedHeaders)
         return runBlocking {
             app.install(Oidc).identityProvider("cognito") {
                 issuer = props.issuer
