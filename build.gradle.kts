@@ -43,6 +43,7 @@ dependencies {
     implementation(ktorLibs.server.auth.jwt)
     implementation(ktorLibs.server.auth.oidc)
     implementation(ktorLibs.server.cors)
+    implementation(ktorLibs.server.forwardedHeader)
     implementation(ktorLibs.server.webjars)
     implementation(batterypackLibs.webjars.swagger.ui)
 
