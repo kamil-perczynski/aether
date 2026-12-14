@@ -19,6 +19,14 @@ COGNITO_CLIENT_SECRET=...          # aws cognito-idp describe-user-pool-client -
 OIDC_STATE_ENCRYPTION_KEY=...      # openssl rand -hex 16; keeps in-flight logins valid across restarts
 ```
 
+To sign in through authentik instead, add the `authentik` profile (`application-authentik.yaml`) and its settings:
+
+```bash
+APP_PROFILES=local,authentik
+OIDC_ISSUER=https://id.example.com/application/o/aether/   # with the trailing slash
+OIDC_CLIENT_SECRET=...             # authentik: Applications → Providers → aether
+```
+
 Or everything in Docker:
 
 ```bash
@@ -59,7 +67,7 @@ Unleash Java SDK over real HTTP.
   counts per toggle, environment and app, kept `metrics.retentionDays` (30). The toggle page shows evaluations over
   24 hours and 7 days, variant counts and the apps using it; the list marks toggles nobody evaluated for 30 days.
 - Audit log (`/audit.html`, `GET /api/admin/audit`): every change to toggles, environments and API tokens, with who
-  made it (preferred username from Cognito), the environment and before/after snapshots. Token secrets are never
+  made it (preferred username from the identity provider), the environment and before/after snapshots. Token secrets are never
   recorded. The toggle page shows its own history.
 - Unleash-compatible export and import (`/api/admin/features-batch/{export,validate,import}`, buttons on the toggle
   list). Files from Unleash's own export import as-is: toggles are created or updated, and in the target environment
@@ -117,21 +125,38 @@ unleash.on("synchronized", () => unleash.isEnabled("checkout.new-flow"));
 
 ## Sign-in
 
-The UI and admin API need a Cognito login (OIDC authorization code flow with PKCE). After the callback the access token
-is kept in an `HttpOnly` `access_token` cookie and verified on every admin request. Signed out or expired, the UI shows
-`/login.html` with a button to continue to Cognito. `/auth/sign-out` clears the cookie and ends the hosted UI session.
+The UI and admin API need an OIDC login (authorization code flow with PKCE) through Cognito (`application.yaml`) or
+authentik (the `authentik` profile). After the callback the access token is kept in an `HttpOnly` `access_token` cookie
+and verified on every admin request; the ID token is kept in an `id_token` cookie sent only to `/auth/sign-out`. Signed
+out or expired, the UI shows `/login.html`, whose button goes through `/auth/sign-in` to `/oidc/<oidc.name>/login`.
+`/auth/sign-out` clears the cookies and ends the identity provider session, which sends the browser back to
+`/oidc/<oidc.name>/logout`:
 
-`GET /api/me` (the user menu in the header) returns the profile from Cognito's `/oauth2/userInfo`, called with the
+| `oidc.logoutStyle` | Logout |
+|---|---|
+| `COGNITO` | `oidc.logoutUrl` (the hosted UI `/logout`) with `client_id` and `logout_uri` |
+| `END_SESSION` | the discovered `end_session_endpoint` with `client_id`, and `id_token_hint` and `post_logout_redirect_uri` when the ID token is known |
+
+The identity provider must allow `<host>/oidc/<oidc.name>/callback` as a redirect URI and `<host>/oidc/<oidc.name>/logout`
+as a logout URI, where `<host>` is what the browser used (`X-Forwarded-*` behind a proxy) unless
+`oidc.signOutRedirectUri` is set.
+
+`GET /api/me` (the user menu in the header) returns the profile from the discovered userinfo endpoint, called with the
 access token, plus the groups and permissions from the token.
 
-Cognito groups (`cognito:groups`) grant permissions, configured under `authz` in `application.yaml`:
+The token's groups claim (`authz.jwt.groupsClaim`) grants permissions, configured under `authz`. Cognito groups come
+from `cognito:groups` (`application.yaml`), authentik roles assigned by hand in authentik from `roles`
+(`application-authentik.yaml`):
 
-| Group | Permissions |
-|---|---|
-| `readers` | read toggles, environments and the audit log |
-| `developers` | + change toggles in `development` only |
-| `editors` | + change toggles in every environment, archive them |
-| `admins` | + environments, API tokens, export and import, the permissions playground, clearing caches |
+| Cognito group | authentik role | Permissions |
+|---|---|---|
+| `readers` | `aether:reader` | read toggles, environments and the audit log |
+| `developers` | `aether:developer` | + change toggles in `development` only |
+| `editors` | `aether:editor` | + change toggles in every environment, archive them |
+| `admins` | `aether:admin` | + environments, API tokens, export and import, the permissions playground, clearing caches |
+
+Config maps merge across profiles, so with the `authentik` profile the Cognito groups stay configured too; authentik
+never emits them. Keep both columns in sync when changing permissions.
 
 Toggle changes in an environment need `feature:write` (all environments) or `feature:write:<environment>`. Creating and
 editing a toggle's description need either; archiving, restoring and deleting need plain `feature:write`. Export needs
@@ -140,8 +165,8 @@ change as read-only.
 
 Users outside these groups can sign in but get 403. SDK endpoints keep using API tokens.
 
-Callback and sign-out URLs registered on the app client are for `http://localhost:8080` only, so login does not work on
-the Docker Compose port (18080) yet.
+Callback and sign-out URLs registered on the Cognito app client are for `http://localhost:8080` only, so Cognito login
+does not work on the Docker Compose port (18080) yet. The authentik app allows only its deployed host.
 
 | URL | |
 |---|---|

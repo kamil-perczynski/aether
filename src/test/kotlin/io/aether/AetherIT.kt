@@ -86,7 +86,7 @@ open class AetherIT {
             System.setProperty("config.override.database.password", container.password)
 
             fakeIdp.start()
-            System.setProperty("config.override.oidc.baseUrl", fakeIdp.url)
+            System.setProperty("config.override.oidc.logoutUrl", "${fakeIdp.url}/logout")
 
             server.start(wait = false)
             application = server.application

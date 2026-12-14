@@ -30,7 +30,7 @@
     <section class="card">
         <div class="card-body">
             <label class="field">
-                <span class="label">Groups <span class="info" tabindex="0" data-tip="Comma separated, as in the token's cognito:groups claim. Defaults to yours.">?</span></span>
+                <span class="label">Groups <span class="info" tabindex="0" data-tip="Comma separated, as in the token's groups claim (authz.jwt.groupsClaim). Defaults to yours.">?</span></span>
                 <div class="input-group">
                     <input class="input mono" x-model="groupsText" @input.debounce.250ms="evaluate()" placeholder="readers, developers" aria-label="Groups">
                     <button type="button" class="btn" @click="useMine()" :disabled="!myGroups">Use my groups</button>

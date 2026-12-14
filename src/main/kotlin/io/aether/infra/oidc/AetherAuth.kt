@@ -6,6 +6,6 @@ import io.github.ktor_batterypack.authz.Auth
 data class AetherAuth(
     override val id: String,
     override val groups: Set<String>,
-    // Cognito's `username` access token claim; null for tokens without it
+    // The access token claim named by oidc.usernameClaim; null for tokens without it
     val username: String?,
 ) : Auth

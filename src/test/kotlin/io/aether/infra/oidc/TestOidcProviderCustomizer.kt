@@ -1,5 +1,6 @@
 package io.aether.infra.oidc
 
+import io.aether.AetherIT
 import io.ktor.server.auth.oidc.OidcProviderConfig
 import io.ktor.server.auth.oidc.OpenIdProviderMetadata
 import io.ktor.server.auth.oidc.OpenIdTestKeys
@@ -20,6 +21,7 @@ class TestOidcProviderCustomizer(
             authorizationEndpoint = "${props.issuer}/authorize",
             tokenEndpoint = "${props.issuer}/token",
             jwksUri = "${props.issuer}/jwks",
+            userInfoEndpoint = "${AetherIT.fakeIdp.url}/oauth2/userInfo",
         )
         config.jwt(keys)
     }

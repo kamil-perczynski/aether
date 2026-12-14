@@ -1,4 +1,5 @@
-# Test profile; AetherIT overrides the database URL (Testcontainers) and oidc.baseUrl (FakeIdp).
+# Test profile; AetherIT overrides the database URL (Testcontainers) and oidc.logoutUrl (FakeIdp), and
+# TestOidcProviderCustomizer points the userinfo endpoint at FakeIdp.
 oidc:
   issuer: https://idp.test
   clientSecret: test-client-secret

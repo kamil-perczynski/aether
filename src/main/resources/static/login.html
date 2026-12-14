@@ -18,7 +18,7 @@
     <svg class="login-mark" viewBox="113 112 286 213" aria-hidden="true"><use href="/ui/img/logo-mark.svg#mark"/></svg>
     <svg class="login-text" viewBox="129 338 252 65" role="img" aria-label="Aether"><use href="/ui/img/logo-text.svg#text"/></svg>
     <p id="signed-out" class="login-note" hidden>You have been signed out.</p>
-    <a class="btn btn-lg login-cta" href="/oidc/cognito/login">Sign in</a>
+    <a class="btn btn-lg login-cta" href="/auth/sign-in">Sign in</a>
 </main>
 <script>
     document.getElementById("signed-out").hidden = !new URLSearchParams(window.location.search).has("signed-out");
