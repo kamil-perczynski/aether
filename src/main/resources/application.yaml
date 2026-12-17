@@ -19,15 +19,22 @@ database:
   password: aether
   transactionIsolation: TRANSACTION_READ_COMMITTED
 
-# Cognito user pool dev-kroplowa
+# Cognito user pool dev-kroplowa; the authentik profile (application-authentik.yaml) signs in through authentik instead
 oidc:
+  name: cognito
   issuer: https://cognito-idp.eu-north-1.amazonaws.com/eu-north-1_SyYIRtySr
-  baseUrl: https://eu-north-1syyirtysr.auth.eu-north-1.amazoncognito.com
   clientId: 2srdne4f5vdutrcbuo7p7iucr5
   clientSecret: "${COGNITO_CLIENT_SECRET:-}"
   stateEncryptionKey: "${OIDC_STATE_ENCRYPTION_KEY:-}"
+  # Cognito access tokens carry no aud unless a resource indicator is requested
   audience:
     - http://localhost:8080
+  resourceIndicators:
+    - http://localhost:8080
+  usernameClaim: username
+  # Cognito publishes no end_session_endpoint; its hosted UI logs out at /logout
+  logoutStyle: COGNITO
+  logoutUrl: https://eu-north-1syyirtysr.auth.eu-north-1.amazoncognito.com/logout
 
 authz:
   jwt:

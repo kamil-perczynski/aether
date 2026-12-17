@@ -8,20 +8,23 @@ import io.aether.infra.oidc.OidcIdpClient
 import io.aether.infra.oidc.OidcProps
 import io.aether.infra.oidc.OidcUserinfo
 import io.aether.infra.oidc.AetherAuth
+import io.aether.infra.oidc.buildLogoutUrl
 import io.github.ktor_batterypack.authz.PermissionChecker
 import io.github.ktor_batterypack.core.ktor.KtorController
-import io.ktor.http.URLBuilder
-import io.ktor.http.appendPathSegments
+import io.ktor.http.path
 import io.ktor.server.auth.authenticateWith
+import io.ktor.server.auth.oidc.OidcProvider
 import io.ktor.server.auth.principal
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
+import io.ktor.server.util.url
 import io.ktor.utils.io.ExperimentalKtorApi
 import org.koin.core.annotation.Singleton
 
-// Login and the callback are routes of the Ktor OIDC plugin: /oidc/cognito/login and /oidc/cognito/callback
+// Login and the callback are routes of the Ktor OIDC plugin: /oidc/<name>/login and /oidc/<name>/callback
+@OptIn(ExperimentalKtorApi::class)
 @Singleton
 class OidcController(
     private val props: OidcProps,
@@ -29,6 +32,7 @@ class OidcController(
     private val authScheme: OidcAuthScheme,
     private val idpClient: OidcIdpClient,
     private val permissionChecker: PermissionChecker,
+    private val oidcProvider: OidcProvider,
 ) : KtorController {
 
     @OptIn(ExperimentalKtorApi::class)
@@ -44,13 +48,23 @@ class OidcController(
             }
         }
 
-        routing.get("/auth/sign-out") {
-            authCookies.clear(call)
-            // Without ending the hosted UI session, the next login would sign the same user in silently
-            call.respondRedirect(cognitoLogoutUrl(props))
+        // The login page links here, so it doesn't depend on the provider name in the plugin's login route
+        routing.get("/auth/sign-in") {
+            call.respondRedirect("/oidc/${props.name}/login")
         }
 
-        routing.get("/oidc/cognito/logout") {
+        routing.get("/auth/sign-out") {
+            val idToken = authCookies.readIdToken(call.request)
+            authCookies.clear(call)
+            val postLogoutRedirectUri = props.signOutRedirectUri ?: call.url {
+                parameters.clear()
+                path("oidc", props.name, "logout")
+            }
+            val endSessionEndpoint = oidcProvider.currentMetadata().endSessionEndpoint
+            call.respondRedirect(buildLogoutUrl(props, endSessionEndpoint, idToken, postLogoutRedirectUri))
+        }
+
+        routing.get("/oidc/${props.name}/logout") {
             call.respondRedirect("/login.html?signed-out")
         }
     }
@@ -66,12 +80,4 @@ private fun toMeDto(auth: AetherAuth, userinfo: OidcUserinfo, permissions: Set<S
         groups = auth.groups.sorted(),
         permissions = permissions.sorted(),
     )
-}
-
-private fun cognitoLogoutUrl(props: OidcProps): String {
-    val url = URLBuilder(props.baseUrl)
-    url.appendPathSegments("logout")
-    url.parameters.append("client_id", props.clientId)
-    url.parameters.append("logout_uri", props.signOutRedirectUri)
-    return url.buildString()
 }

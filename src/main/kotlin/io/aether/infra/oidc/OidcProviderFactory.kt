@@ -31,7 +31,7 @@ class OidcProviderFactory(
         // Behind a TLS-terminating proxy the callback URL and the cookie's Secure flag come from the forwarded scheme
         app.install(XForwardedHeaders)
         return runBlocking {
-            app.install(Oidc).identityProvider("cognito") {
+            app.install(Oidc).identityProvider(props.name) {
                 issuer = props.issuer
 
                 bearer {
@@ -42,7 +42,8 @@ class OidcProviderFactory(
                 oauth {
                     clientId = props.clientId
                     clientSecret = props.clientSecret
-                    resourceIndicators = props.audience
+                    scopes = props.scopes
+                    resourceIndicators = props.resourceIndicators
                     stateEncryptionKey = props.stateEncryptionKey
                         ?.takeIf { it.isNotBlank() }
                         ?.let { OidcStateEncryptionKey.of(it.toByteArray()) }
@@ -51,7 +52,7 @@ class OidcProviderFactory(
 
                     onAuthenticated { token ->
                         log.info("User {} signed in", token.claims.subject)
-                        authCookies.writeAccessToken(call, token.accessToken, toMaxAge(token))
+                        authCookies.writeTokens(call, token.accessToken, token.value, toMaxAge(token))
                         call.respondRedirect("/")
                     }
                 }
@@ -62,7 +63,7 @@ class OidcProviderFactory(
     }
 }
 
-// Cognito issues the ID and access tokens together with the same lifetime by default
+// Cognito (by default) and authentik issue the ID and access tokens together with the same lifetime
 @OptIn(ExperimentalKtorApi::class)
 private fun toMaxAge(token: OidcToken.Id): Long {
     val issuedAt = token.claims.issuedAt!!.toJavaInstant()

@@ -18,7 +18,6 @@ import io.github.ktor_batterypack.metrics.KtorBatterypackMetricsModule
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.java.Java
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.defaultRequest
 import io.ktor.server.auth.oidc.OidcProvider
 import io.ktor.utils.io.ExperimentalKtorApi
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -95,9 +94,6 @@ class AetherModule {
             install(HttpTimeout) {
                 connectTimeoutMillis = props.connectTimeoutMs
                 requestTimeoutMillis = props.readTimeoutMs
-            }
-            defaultRequest {
-                url(props.baseUrl)
             }
             for (plugin in plugins) {
                 plugin.register(this)

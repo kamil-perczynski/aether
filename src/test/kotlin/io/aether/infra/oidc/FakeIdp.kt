@@ -7,7 +7,7 @@ import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-// Stands in for Cognito's userinfo endpoint; tests register a profile per (unique) subject
+// Stands in for the identity provider's userinfo endpoint; tests register a profile per (unique) subject
 class FakeIdp {
 
     private val server: HttpServer = HttpServer.create(InetSocketAddress("localhost", 0), 0)

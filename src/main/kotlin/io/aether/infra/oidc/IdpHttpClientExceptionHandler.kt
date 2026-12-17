@@ -11,7 +11,7 @@ import org.slf4j.LoggerFactory
 
 private val log = LoggerFactory.getLogger(IdpHttpClientExceptionHandler::class.java)
 
-// Cognito rejecting the token (e.g. signed out elsewhere) means the browser has to sign in again
+// The identity provider rejecting the token (e.g. signed out elsewhere) means the browser has to sign in again
 @Singleton
 class IdpHttpClientExceptionHandler : KtorExceptionHandler {
 

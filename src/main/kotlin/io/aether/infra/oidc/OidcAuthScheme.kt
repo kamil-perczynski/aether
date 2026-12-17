@@ -10,12 +10,12 @@ import org.koin.core.annotation.Singleton
 
 @OptIn(ExperimentalKtorApi::class)
 @Singleton
-class OidcAuthScheme(oidcProvider: OidcProvider, jwtAuthFactory: JwtAuthFactory) {
+class OidcAuthScheme(oidcProvider: OidcProvider, jwtAuthFactory: JwtAuthFactory, props: OidcProps) {
 
     val jwt: SimpleAuthenticationScheme<AetherAuth> =
         oidcProvider.jwtBearer.mapPrincipal { token ->
             val auth = jwtAuthFactory.create(token)
-            val username = (token.claims.payload["username"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val username = (token.claims.payload[props.usernameClaim] as? JsonPrimitive)?.takeIf { it.isString }?.content
             AetherAuth(id = auth.id, groups = auth.groups, username = username)
         }
 }

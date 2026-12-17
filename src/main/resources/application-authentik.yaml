@@ -1,0 +1,56 @@
+# Sign-in through authentik (APP_PROFILES=authentik), the app "aether". OIDC_ISSUER is the provider's issuer,
+# e.g. https://id.example.com/application/o/aether/ (trailing slash included).
+oidc:
+  name: authentik
+  issuer: http://authentik.localhost:9000/application/o/aether/
+  clientSecret: aether-local-secret
+  clientId: aether
+  # roles carries the Aether roles (the aether-roles scope mapping)
+  scopes:
+    - openid
+    - profile
+    - email
+    - roles
+  # authentik access tokens have the client id as aud
+  audience:
+    - aether
+  resourceIndicators: []
+  usernameClaim: preferred_username
+  logoutStyle: END_SESSION
+
+# authentik roles aether:{reader,developer,editor,admin}, assigned by hand in authentik. These groups are added to the
+# Cognito ones of application.yaml (config maps merge), which authentik never emits.
+authz:
+  jwt:
+    groupsClaim: roles
+  groups:
+    "aether:reader":
+      permissions:
+        - feature:read
+        - environment:read
+        - audit:read
+    "aether:developer":
+      permissions:
+        - feature:read
+        - feature:write:development
+        - environment:read
+        - audit:read
+    "aether:editor":
+      permissions:
+        - feature:read
+        - feature:write
+        - environment:read
+        - audit:read
+    "aether:admin":
+      permissions:
+        - feature:read
+        - feature:write
+        - environment:read
+        - environment:write
+        - api-token:read
+        - api-token:write
+        - audit:read
+        - feature:export
+        - feature:import
+        - permission:read
+        - cache:clear

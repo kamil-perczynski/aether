@@ -11,6 +11,7 @@ import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
+import io.ktor.http.hostWithPort
 import io.ktor.utils.io.ExperimentalKtorApi
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
@@ -69,19 +70,50 @@ class OidcControllerIT : AetherIT() {
     }
 
     @Test
-    fun `should clear the access token and log out of the identity provider on sign-out`() {
+    fun `should redirect sign-in to the login route of the configured identity provider`() {
+        runTest {
+            // when the login page starts a sign-in
+            val response = anonymousHttpClient.get("/auth/sign-in")
+
+            // then the browser goes to the plugin's login route
+            assertThat(response.status).isEqualTo(HttpStatusCode.Found)
+            assertThat(response.headers[HttpHeaders.Location]).isEqualTo("/oidc/cognito/login")
+        }
+    }
+
+    @Test
+    fun `should clear the tokens and log out of the identity provider on sign-out`() {
         runTest {
             // when a signed-in user signs out
             val response = httpClient.get("/auth/sign-out")
 
-            // then the cookie is expired and the browser goes to the hosted UI logout
+            // then the cookies are expired and the browser goes to the hosted UI logout, coming back to this host
             assertThat(response.status).isEqualTo(HttpStatusCode.Found)
-            assertThat(response.headers[HttpHeaders.Location]).isEqualTo(
-                "${fakeIdp.url}/logout?client_id=2srdne4f5vdutrcbuo7p7iucr5" +
-                    "&logout_uri=http%3A%2F%2Flocalhost%3A8080%2Foidc%2Fcognito%2Flogout"
-            )
-            val cookie = response.headers.getAll(HttpHeaders.SetCookie)!!.single { it.startsWith("access_token=") }
-            assertThat(cookie).contains("Max-Age=0").contains("HttpOnly")
+            val location = Url(response.headers[HttpHeaders.Location]!!)
+            assertThat("${location.protocol.name}://${location.hostWithPort}${location.encodedPath}").isEqualTo("${fakeIdp.url}/logout")
+            assertThat(location.parameters["client_id"]).isEqualTo("2srdne4f5vdutrcbuo7p7iucr5")
+            assertThat(location.parameters["logout_uri"]).isEqualTo("$baseUrl/oidc/cognito/logout")
+            val cookies = response.headers.getAll(HttpHeaders.SetCookie)!!
+            assertThat(cookies.single { it.startsWith("access_token=") }).contains("Max-Age=0").contains("HttpOnly")
+            assertThat(cookies.single { it.startsWith("id_token=") })
+                .contains("Max-Age=0")
+                .contains("HttpOnly")
+                .contains("Path=/auth/sign-out")
+        }
+    }
+
+    @Test
+    fun `should send the identity provider back to the public host after logout behind a proxy`() {
+        runTest {
+            // when a user signs out through a TLS-terminating proxy
+            val response = httpClient.get("/auth/sign-out") {
+                header("X-Forwarded-Proto", "https")
+                header("X-Forwarded-Host", "aether.example.com")
+            }
+
+            // then the logout returns to the public https URL
+            val location = Url(response.headers[HttpHeaders.Location]!!)
+            assertThat(location.parameters["logout_uri"]).isEqualTo("https://aether.example.com/oidc/cognito/logout")
         }
     }
 
